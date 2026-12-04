@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.mitamnim4u.dietsport",
+        "sha256_cert_fingerprints": ["92:22:1B:AC:EF:31:CE:BF:FC:B7:74:7A:E9:AA:34:88:3B:8F:EB:DB:0C:01:62:16:F5:79:0A:66:E6:5C:C8:38"]
+      }
+    }]
