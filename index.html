@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Allow-list: even if foreign code got in, it could only talk to these services. Add a host here when the app starts using a new one. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://dietsport-ai.mitamnim4u.workers.dev https://generativelanguage.googleapis.com https://overpass-api.de https://overpass.private.coffee https://overpass.kumi.systems https://maps.mail.ru https://valhalla1.openstreetmap.de https://api.open-meteo.com; worker-src 'self'; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://dietsport-ai.mitamnim4u.workers.dev https://overpass-api.de https://overpass.private.coffee https://overpass.kumi.systems https://maps.mail.ru https://valhalla1.openstreetmap.de https://api.open-meteo.com; worker-src 'self'; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>מאזן תזונה וכושר</title>
 <meta name="theme-color" content="#1d6a42">
@@ -237,7 +237,7 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
 const STANDALONE=true;
-const APP_VER='9', APP_DATE='4.12.2026'; // bump together with CACHE in sw.js on every release
+const APP_VER='10', APP_DATE='4.12.2026'; // bump together with CACHE in sw.js on every release
 const SITE='https://mitamnim4u.github.io/'; // public address of the website version
 const SITE_A=`<a href="${SITE}">${SITE.slice(8,-1)}</a>`;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -391,10 +391,11 @@ const lastWeight=(upto)=>{const ks=Object.keys(S.days).filter(k=>S.days[k].weigh
 const AI_PROXY='https://dietsport-ai.mitamnim4u.workers.dev/estimate'; // shared estimate endpoint, e.g. https://dietsport-ai.<name>.workers.dev/estimate ('' = off)
 const GK='dietsport.gemini',API='https://generativelanguage.googleapis.com/v1beta/';
 let G={key:'',model:'gemini-3.5-flash-lite'};
-try{Object.assign(G,JSON.parse(localStorage.getItem(GK)||'{}'))}catch(e){}
+try{localStorage.removeItem(GK)}catch(e){} // personal keys are no longer offered; clear any key saved by an older version
 const saveG=()=>{try{localStorage.setItem(GK,JSON.stringify(G))}catch(e){}};
-const hasKey=()=>!!G.key;
-const canPhoto=()=>hasKey()||!!AI_PROXY;
+const hasKey=()=>false; // photos always go through the shared service
+const AI_LIMIT=20; // must match PER_IP in worker/wrangler.toml
+const canPhoto=()=>!!AI_PROXY;
 const b64=blob=>new Promise((r,j)=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(',')[1]);f.onerror=j;f.readAsDataURL(blob)});
 async function gem(path,body){
  let res;
@@ -416,8 +417,8 @@ async function sharedEstimate(blob){
  catch(e){throw {status:0,shared:true,message:'אין חיבור לאינטרנט, או שהשירות לא זמין כרגע.'}}
  const j=await res.json().catch(()=>({}));
  if(res.ok)return j.text||'';
- const m=j.error==='user_cap'?`הגעתם למגבלה היומית של ${j.limit||20} צילומים בשירות המשותף. אפשר להזין ידנית, או לחבר מפתח אישי בלשונית "התוכנית".`
-  :j.error==='daily_cap'?'השירות המשותף הגיע למגבלה היומית שלו. נסו שוב מחר, הזינו ידנית, או חברו מפתח אישי בלשונית "התוכנית".'
+ const m=j.error==='user_cap'?`הגעתם למגבלה היומית של ${j.limit||AI_LIMIT} צילומים. אפשר להזין ידנית, ומחר המונה מתאפס.`
+  :j.error==='daily_cap'?'שירות הצילום הגיע למגבלה היומית שלו. נסו שוב מחר, או הזינו ידנית.'
   :j.error==='upstream_busy'?'השירות עמוס כרגע. נסו שוב בעוד דקה.'
   :j.error==='too_large'?'התמונה גדולה מדי. נסו לצלם שוב.'
   :'ההערכה נכשלה. נסו שוב, או הזינו ידנית.';
@@ -709,7 +710,7 @@ function viewToday(){
   ${its.length?`<ul class="items">${its.map(itemLi).join('')}</ul>`:''}
   <div class="acts"><button class="btn ${plan?'pri':''}" data-act="plan" data-m="${mi}">${IC.ok}${plan?'נאכל לפי התפריט':'אכלתי לפי התפריט'}</button><button class="btn" data-act="photo" data-m="${mi}">${IC.cam}צילום</button><button class="btn" data-act="add" data-m="${mi}">${IC.plus}החלפה / אחר</button></div></div>`}).join('');
  const extra=D.items.filter(i=>i.meal==null);
- return `${instBanner()}${remBanner()}<section><h2>ארוחות</h2>${meals}<div class="card"><div class="mh"><h3>מחוץ לתפריט</h3><span class="kc">${extra.reduce((s,i)=>s+(+i.kcal||0),0)} קק״ל</span></div>${extra.length?`<ul class="items">${extra.map(itemLi).join('')}</ul>`:'<p class="small" style="margin:4px 0">נשנוש, משקה או מנה חופשית.</p>'}<div class="acts" style="margin-top:8px"><button class="btn" data-act="photo" data-m="">${IC.cam}צילום</button><button class="btn" data-act="add" data-m="">${IC.plus}הוספה ידנית</button></div>${canPhoto()?'':'<p class="small">להערכת קלוריות מתמונה צריך לחבר מפתח Gemini בלשונית התוכנית.</p>'}</div></section>
+ return `${instBanner()}${remBanner()}<section><h2>ארוחות</h2>${meals}<div class="card"><div class="mh"><h3>מחוץ לתפריט</h3><span class="kc">${extra.reduce((s,i)=>s+(+i.kcal||0),0)} קק״ל</span></div>${extra.length?`<ul class="items">${extra.map(itemLi).join('')}</ul>`:'<p class="small" style="margin:4px 0">נשנוש, משקה או מנה חופשית.</p>'}<div class="acts" style="margin-top:8px"><button class="btn" data-act="photo" data-m="">${IC.cam}צילום</button><button class="btn" data-act="add" data-m="">${IC.plus}הוספה ידנית</button></div>${canPhoto()?'':'<p class="small">צילום ארוחות לא זמין כרגע. אפשר להזין ידנית.</p>'}</div></section>
  <section class="row2"><div class="card"><h3>מים</h3><p class="small" style="margin:2px 0 8px">${D.water||0} מתוך 12 כוסות</p><div class="cups">${Array.from({length:12},(_,i)=>`<button class="cup ${i<(D.water||0)?'on':''}" data-act="water" data-n="${i+1}" aria-label="${i+1} כוסות"></button>`).join('')}</div></div>
  <div class="card"><h3>שקילה</h3><p class="small" style="margin:2px 0 8px">יעד: ${S.profile.wt} ק״ג · התחלה: ${S.profile.w0} ק״ג</p><div class="inl"><input id="wIn" type="number" inputmode="decimal" step="0.1" placeholder="ק״ג" value="${D.weight??''}"><button class="btn pri" data-act="weight">שמירה</button></div></div></section>
  <section><h2>האימון של היום</h2>${woCard(d)}</section>`;
@@ -815,7 +816,7 @@ function viewPlan(){
  const Pf=S.profile;
  return `<section><h2>הפרופיל שלי</h2><div class="card"><div class="row2"><div><label for="pN">שם</label><input id="pN" data-pf="name" maxlength="30" value="${esc(Pf.name||'')}"></div><div><label for="pA">גיל</label><input id="pA" type="number" data-pf="age" value="${esc(Pf.age??'')}"></div><div><label for="pH">גובה (ס״מ)</label><input id="pH" type="number" data-pf="h" value="${esc(Pf.h??'')}"></div><div><label for="pSW">שבוע פתיחה באימונים</label><select id="pSW" data-pf="sw">${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${(Pf.sw||1)===i+1?'selected':''}>שבוע ${i+1}${LVL[i+1]?' · '+LVL[i+1]:''}</option>`).join('')}</select></div><div><label for="pG">תוכנית</label><select id="pG" data-pf="g"><option value="m" ${Pf.g==='m'?'selected':''}>גבר · 1800 קק״ל</option><option value="f" ${Pf.g==='f'?'selected':''}>אישה · 1500 קק״ל</option></select></div><div><label for="pS">תחילת תוכנית האימונים</label><input id="pS" type="date" data-pf="start" value="${esc(Pf.start)}"></div><div><label for="pW0">משקל התחלתי (ק״ג)</label><input id="pW0" type="number" step="0.1" data-pf="w0" value="${esc(Pf.w0)}"></div><div><label for="pWt">משקל יעד (ק״ג)</label><input id="pWt" type="number" step="0.1" data-pf="wt" value="${esc(Pf.wt)}"></div></div><div class="acts" style="margin-top:12px"><button class="btn" data-act="qredo">מילוי השאלון מחדש</button></div>${(Pf.health||[]).length?`<p class="small" style="margin-bottom:0">סימנת: ${Pf.health.map(i=>HEALTH[i]).join(', ')}. מומלץ להתייעץ עם רופא.</p>`:''}</div></section>
  ${gemSection()}
- <section><h2>גיבוי והעברה למכשיר אחר</h2><div class="card"><p style="margin-top:0">הנתונים נשמרים רק בדפדפן הזה. כדאי לייצא גיבוי פעם בשבוע, ולייבא אותו כשעוברים לטלפון חדש. המפתח של Gemini לא נכלל בגיבוי.</p><div class="acts"><button class="btn pri" data-act="export">ייצוא גיבוי</button><button class="btn" data-act="import">ייבוא מגיבוי</button></div><p class="small" id="bkMsg"></p></div></section>
+ <section><h2>גיבוי והעברה למכשיר אחר</h2><div class="card"><p style="margin-top:0">הנתונים נשמרים רק בדפדפן הזה. כדאי לייצא גיבוי פעם בשבוע, ולייבא אותו כשעוברים לטלפון חדש.</p><div class="acts"><button class="btn pri" data-act="export">ייצוא גיבוי</button><button class="btn" data-act="import">ייבוא מגיבוי</button></div><p class="small" id="bkMsg"></p></div></section>
  <p class="small" style="text-align:center"><a href="privacy.html" target="_blank" rel="noopener">מדיניות פרטיות</a><br>גרסה ${APP_VER} · עודכנה ${APP_DATE}</p>
  ${instSection()}
  ${remSection()}
@@ -827,14 +828,9 @@ function viewPlan(){
  <section><p class="small">התפריטים נכתבו מחדש בהשראת שיטת מנות כללית. זה לא ייעוץ רפואי: לפני שינוי תזונה או תחילת אימונים מומלץ להתייעץ עם רופא או דיאטנית.</p><button class="btn" data-act="reset">מחיקת כל הנתונים שלי</button></section>`;
 }
 function gemSection(){
- const mask=G.key?'••••'+esc(G.key.slice(-4)):'';
- return `<section id="gem"><h2>חיבור ל-Gemini (צילום ארוחות)</h2><div class="card">
- ${G.key?`<p style="margin-top:0"><b>מחובר.</b> מפתח ${mask} · מודל <span dir="ltr">${esc(G.model)}</span></p>`:(AI_PROXY?'<p style="margin-top:0"><b>צילום ארוחות עובד כבר עכשיו</b> דרך שירות משותף, עד 20 צילומים ביום. לא צריך לעשות כלום.</p><p>אם תרצו בלי מגבלה, אפשר לחבר מפתח אישי וחינמי של Gemini. הוא נשמר רק במכשיר הזה, והתמונות נשלחות איתו ישירות ל-Google.</p>':'<p style="margin-top:0">כדי שהאפליקציה תזהה אוכל בתמונה ותעריך קלוריות, מחברים מפתח אישי של Gemini. זה נעשה פעם אחת, והמפתח נשמר רק במכשיר הזה.</p>')}
- <ol class="small" style="padding-inline-start:20px"><li>נכנסים ל-<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> עם חשבון Google.</li><li>לוחצים על Create API key ומעתיקים את המפתח.</li><li>מדביקים אותו כאן ולוחצים "שמירה ובדיקה".</li></ol>
- <div class="row2"><div><label for="gKey">מפתח API</label><input id="gKey" type="password" autocomplete="off" spellcheck="false" dir="ltr" placeholder="${G.key?'מוגדר — הדביקו כדי להחליף':'הדביקו כאן'}"></div><div><label for="gModel">מודל</label><input id="gModel" dir="ltr" spellcheck="false" value="${esc(G.model)}"></div></div>
- <div class="acts" style="margin-top:10px"><button class="btn pri" data-act="gsave">שמירה ובדיקה</button>${G.key?'<button class="btn" data-act="gdel">ניתוק המפתח</button>':''}</div>
- <p class="small" id="gMsg" role="status"></p>
- <p class="small">התמונה נשלחת ישירות מהטלפון ל-Google, בלי שרת באמצע. במסלול החינמי Google עשויה להשתמש בתוכן לשיפור המוצרים שלה, ולכן לא כדאי לצלם דברים פרטיים. אל תשתפו את המפתח עם אחרים.</p></div></section>`;
+ return `<section id="gem"><h2>צילום ארוחות</h2><div class="card">
+ <p style="margin-top:0">מצלמים ארוחה, והאפליקציה מזהה את האוכל ומעריכה קלוריות. אפשר עד ${AI_LIMIT} צילומים ביום, ותמיד אפשר גם להזין ידנית.</p>
+ <p class="small">התמונה מוקטנת ונשלחת דרך שירות משותף ל-Google Gemini, ולא נשמרת בשירות. Google עשויה להשתמש בתוכן לשיפור המוצרים שלה, ולכן לא כדאי לצלם דברים פרטיים.</p></div></section>`;
 }
 const GN=(a,m,f)=>a.g==='f'?f:m;
 const HEALTH=['בעיות לב או לחץ דם','סוכרת','כאבי גב, ברכיים או מפרקים','הריון או אחרי לידה','ניתוח או פציעה בשנה האחרונה'];
@@ -1023,7 +1019,7 @@ document.addEventListener('click',e=>{
  case 'aty':addCtx.ty=b.dataset.ty;addSheet();break;
  case 'asub':{const ty=addCtx.ty;addItem(d,{meal:addCtx.m,name:SUBS[ty][+b.dataset.i],kcal:PK[ty],p:{[ty]:1},src:'manual'});closeSheet();break}
  case 'afree':{const n=$('#fN').value.trim(),k=Math.round(+$('#fK').value);if(!n||!(k>=0)){$('#fN').focus();break}addItem(d,{meal:addCtx.m,name:n.slice(0,60),kcal:k,src:'manual'});closeSheet();break}
- case 'photo':addCtx={m:mi,ty:'carb'};if(!canPhoto()){sheet(`<div class="bar"><h2>צריך לחבר את Gemini</h2><button class="ib" data-act="close" aria-label="סגירה">×</button></div><p>כדי להעריך קלוריות מתמונה, מחברים פעם אחת מפתח אישי וחינמי של Gemini. ההגדרה לוקחת כשתי דקות.</p><div class="acts"><button class="btn pri" data-act="gogem">למסך החיבור</button><button class="btn" data-act="tomanual">הזנה ידנית בינתיים</button></div>`);break}$('#cam').value='';$('#cam').click();break;
+ case 'photo':addCtx={m:mi,ty:'carb'};if(!canPhoto()){sheet(`<div class="bar"><h2>צילום לא זמין כרגע</h2><button class="ib" data-act="close" aria-label="סגירה">×</button></div><p>אפשר להזין את הארוחה ידנית.</p><div class="acts"><button class="btn pri" data-act="tomanual">הזנה ידנית</button></div>`);break}$('#cam').value='';$('#cam').click();break;
  case 'gogem':closeSheet();V.tab='plan';render();$('#gem').scrollIntoView();break;
  case 'gsave':{const k=$('#gKey').value.trim(),m=$('#gModel').value.trim();const old={...G};if(k)G.key=k;if(m)G.model=m;const msg=$('#gMsg');if(!G.key){msg.textContent='הדביקו מפתח קודם.';break}msg.innerHTML='<span class="spin"></span> בודק חיבור…';
   gem('models/'+G.model).catch(async e=>{if(e.status===404||e.status===400&&/model/i.test(e.message)){G.model=await pickModel();return gem('models/'+G.model)}throw e}).then(()=>{saveG();render();const x=$('#gMsg');if(x)x.textContent='החיבור עובד. אפשר לצלם ארוחות.';$('#gem').scrollIntoView()}).catch(e=>{G=old;msg.textContent=gemErr(e)});break}
