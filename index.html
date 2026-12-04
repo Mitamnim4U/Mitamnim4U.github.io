@@ -2,6 +2,8 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
+<!-- Allow-list: even if foreign code got in, it could only talk to these services. Add a host here when the app starts using a new one. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://generativelanguage.googleapis.com https://overpass-api.de https://overpass.private.coffee https://overpass.kumi.systems https://maps.mail.ru https://valhalla1.openstreetmap.de https://api.open-meteo.com; worker-src 'self'; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>מאזן תזונה וכושר</title>
 <meta name="theme-color" content="#1d6a42">
@@ -513,7 +515,7 @@ const hav=(a,b)=>{const r=6371000,t=x=>x*Math.PI/180,dl=t(b[0]-a[0]),dn=t(b[1]-a
 const fmtDur=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${pad(m)}:${pad(x)}`:`${m}:${pad(x)}`};
 const fmtPace=(sec,m)=>m>50?fmtDur(sec/(m/1000)):'—';
 let leafletP=null;
-function loadLeaflet(){if(window.L)return Promise.resolve(window.L);if(leafletP)return leafletP;leafletP=new Promise((res,rej)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(c);const s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';s.onload=()=>res(window.L);s.onerror=()=>{leafletP=null;rej()};document.head.appendChild(s)});return leafletP}
+function loadLeaflet(){if(window.L)return Promise.resolve(window.L);if(leafletP)return leafletP;leafletP=new Promise((res,rej)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='vendor/leaflet/leaflet.css';document.head.appendChild(c);const s=document.createElement('script');s.src='vendor/leaflet/leaflet.js';s.onload=()=>res(window.L);s.onerror=()=>{leafletP=null;rej()};document.head.appendChild(s)});return leafletP}
 function runFigs(){const rl=$('#rleft');if(rl&&R.plan)rl.textContent=R.on?(R.off?'סטיתם מהמסלול. חזרו לקו הירוק או הכחול על המפה. ':'')+`נשארו ${Math.max(0,R.plan.km-R.dist/1000).toFixed(2)} קילומטר מתוך ${R.plan.km.toFixed(1)}.`:`המסלול שנבחר: ${R.plan.km.toFixed(1)} קילומטר. מתחילים בנקודה הלבנה.`;const el=$('#rfig');if(!el)return;const km=R.dist/1000;el.innerHTML=`<div><b class="num">${km.toFixed(2)}</b><span>קילומטר</span></div><div><b class="num">${fmtDur(R.sec)}</b><span>זמן</span></div><div><b class="num">${fmtPace(R.sec,R.dist)}</b><span>דקות לקילומטר</span></div>`}
 function viewRun(){
  if(!STANDALONE)return `<section><div class="card"><h2>מעקב ריצה ב-GPS</h2><p>מעקב GPS ומסלולים בסביבה זמינים בגרסת האתר, שבה לאפליקציה יש גישה למיקום:</p><p>${SITE_A}</p></div></section>`;
@@ -826,7 +828,7 @@ const healthyRange=h=>[Math.ceil(18.5*(h/100)**2),Math.floor(24.9*(h/100)**2)];
 const Q={i:0,a:{}};
 const STEPS=[
  {k:'name',q:()=>'נעים להכיר! איך קוראים לך?',h:()=>'השם יופיע באפליקציה, והוא נשמר רק אצלך.',t:'text'},
- {k:'g',q:a=>`${a.name}, לאיזו תוכנית להתאים אותך?`,h:()=>'קובע את התפריט היומי ואת יעדי הכושר.',t:'opt',o:()=>[['גבר','m','תפריט 1800 קק״ל'],['אישה','f','תפריט 1500 קק״ל']]},
+ {k:'g',q:a=>`${esc(a.name)}, לאיזו תוכנית להתאים אותך?`,h:()=>'קובע את התפריט היומי ואת יעדי הכושר.',t:'opt',o:()=>[['גבר','m','תפריט 1800 קק״ל'],['אישה','f','תפריט 1500 קק״ל']]},
  {k:'age',q:a=>GN(a,'בן כמה אתה?','בת כמה את?'),t:'num',min:14,max:90,u:'שנים',h:()=>''},
  {k:'h',q:()=>'מה הגובה שלך?',t:'num',min:120,max:230,u:'ס״מ',h:()=>''},
  {k:'w0',q:a=>GN(a,'כמה אתה שוקל היום?','כמה את שוקלת היום?'),t:'num',min:35,max:300,u:'ק״ג',dec:1,h:()=>'הכי מדויק בבוקר, לפני ארוחת הבוקר.'},
@@ -838,7 +840,7 @@ const STEPS=[
  {k:'run',q:a=>GN(a,'כמה זמן אתה יכול לרוץ ברצף, בקצב נוח?','כמה זמן את יכולה לרוץ ברצף, בקצב נוח?'),h:()=>'',t:'opt',o:a=>[[GN(a,'לא רץ בכלל','לא רצה בכלל'),0],['עד 5 דקות',1],['10–20 דקות',2],['3 קילומטר ומעלה',3]]},
  {k:'health',q:()=>'יש משהו מהרשימה שחשוב לדעת?',h:()=>'אפשר לבחור כמה. התשובה נשמרת רק אצלך.',t:'multi'},
  {k:'start',q:()=>'מתי מתחילים?',h:()=>'מהיום הזה נספרים 12 השבועות של תוכנית האימונים.',t:'date'},
- {k:'sum',q:a=>`${a.name}, הכול מוכן`,t:'sum',h:()=>''}
+ {k:'sum',q:a=>`${esc(a.name)}, הכול מוכן`,t:'sum',h:()=>''}
 ];
 function quizTop(){const n=STEPS.length;return `<div class="bar"><div style="flex:1"><h1>${S.profile&&!demo?'עדכון הפרטים':'בואו נכיר'}</h1><div class="sync">שאלה ${Q.i+1} מתוך ${n}</div></div>${S.profile?'<button class="btn" data-act="qcancel" style="color:#fff;background:transparent;border-color:rgba(255,255,255,.4)">ביטול</button>':''}</div><div class="qbar" role="progressbar" aria-valuemin="1" aria-valuemax="${n}" aria-valuenow="${Q.i+1}"><div style="width:${(Q.i+1)/n*100}%"></div></div>`}
 function sumRows(a){
@@ -892,7 +894,7 @@ function render(){
   if(V.tab==='week'){const ws=weekStart(V.wk),we=addD(ws,6);sub=`${pd(ws).getDate()}.${pd(ws).getMonth()+1} – ${pd(we).getDate()}.${pd(we).getMonth()+1}`;const s=sessionFor(ws)||sessionFor(we);if(s)sub+=` · שבוע ${s.w} בתוכנית`;nav='wk'}
   if(V.tab==='month'){const[y,m]=V.mo.split('-').map(Number);sub=`${MON[m-1]} ${y}`;nav='mo'}
   if(V.tab==='run')sub=R.on?(R.paused?'מושהה':'מעקב פעיל'):'מעקב GPS ומסלולים';
-  if(V.tab==='plan')sub=`${S.profile.name||''} · ${target()} קק״ל · רמת כושר: ${LVL[S.profile.sw||1]||'מותאם'}`;
+  if(V.tab==='plan')sub=`${esc(S.profile.name||'')} · ${target()} קק״ל · רמת כושר: ${LVL[S.profile.sw||1]||'מותאם'}`;
   $('#top').innerHTML=`<div class="bar">${nav?`<div class="nav"><button class="ib" data-act="${nav}prev" aria-label="הקודם">${IC.l}</button><button class="ib" data-act="${nav}next" aria-label="הבא">${IC.r}</button></div>`:''}<div style="flex:1"><h1>${ttl}</h1><div class="sync">${esc(sub)} · <span id="sync">${syncText()}</span></div></div></div>`;
   $('#main').innerHTML=V.tab==='week'?viewWeek():V.tab==='month'?viewMonth():V.tab==='run'?viewRun():viewPlan();
   if(V.tab==='run'&&STANDALONE){runFigs();initMap()}
@@ -1044,7 +1046,9 @@ document.addEventListener('change',e=>{
 });
 $('#cam').addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;if(photoURL)URL.revokeObjectURL(photoURL);photoBlob=await shrink(f);photoURL=URL.createObjectURL(photoBlob);runEstimate()});
 let impData=null;
-$('#imp').addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());const d=j&&j.app==='dietsport'?j.data:j;if(!d||typeof d.days!=='object'||!d.profile)throw 0;impData={profile:d.profile,days:d.days};const n=Object.keys(d.days).length;sheet(`<h2>לשחזר מהגיבוי?</h2><p>בקובץ יש ${n} ימים${j.exported?' מ-'+esc(String(j.exported).slice(0,10)):''}. הנתונים הנוכחיים במכשיר הזה יוחלפו.</p><div class="acts"><button class="btn pri" data-act="impok">שחזור</button><button class="btn" data-act="close">ביטול</button></div>`)}catch(err){const m=$('#bkMsg');if(m)m.textContent='הקובץ לא נראה כמו גיבוי של האפליקציה.'}});
+// a backup file comes from outside: strip markup characters from every text value so it can never inject code
+const cleanImp=v=>typeof v==='string'?v.replace(/[<>`]/g,'').slice(0,500):Array.isArray(v)?v.slice(0,5000).map(cleanImp):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>k!=='__proto__'&&k!=='constructor').map(([k,x])=>[k.replace(/[<>`]/g,''),cleanImp(x)])):(typeof v==='number'&&isFinite(v))||typeof v==='boolean'||v===null?v:null;
+$('#imp').addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());const d=j&&j.app==='dietsport'?j.data:j;if(!d||typeof d.days!=='object'||!d.profile)throw 0;impData={profile:cleanImp(d.profile),days:cleanImp(d.days)};const n=Object.keys(d.days).length;sheet(`<h2>לשחזר מהגיבוי?</h2><p>בקובץ יש ${n} ימים${j.exported?' מ-'+esc(String(j.exported).slice(0,10)):''}. הנתונים הנוכחיים במכשיר הזה יוחלפו.</p><div class="acts"><button class="btn pri" data-act="impok">שחזור</button><button class="btn" data-act="close">ביטול</button></div>`)}catch(err){const m=$('#bkMsg');if(m)m.textContent='הקובץ לא נראה כמו גיבוי של האפליקציה.'}});
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='qv'&&(!S.profile||V.quiz)){e.preventDefault();quizNext();return}if(e.key==='Escape'&&$('#sheet').classList.contains('open'))closeSheet()});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(!(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))&&pendingRender){pendingRender=false;render()}},0));
