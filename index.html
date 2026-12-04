@@ -173,6 +173,7 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 .eff{margin:12px 0;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--sky) 12%,transparent)}
 .day h3{margin-top:14px}
 .inst{background:color-mix(in srgb,var(--herb) 12%,transparent);border-color:color-mix(in srgb,var(--herb) 45%,transparent)}.inst .acts{margin-top:8px}
+.qbtn{width:100%;justify-content:center;margin:0 0 12px;padding:14px;font-weight:600}.qlog{display:flex;flex-direction:column;gap:8px;max-height:48vh;overflow:auto;margin:10px 0}.qb{padding:8px 12px;border-radius:14px;max-width:88%;line-height:1.5;overflow-wrap:anywhere}.qb.me{align-self:flex-start;background:var(--herb);color:#fff;border-end-start-radius:4px}.qb.bot{align-self:flex-end;background:color-mix(in srgb,currentColor 8%,transparent);border-end-end-radius:4px}.qin{display:flex;gap:8px;align-items:flex-end}.qin textarea{flex:1;min-height:48px;resize:none}.lnk{background:none;border:0;padding:4px 0 0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;font-size:.9em}
 .how ol{padding-inline-start:22px;margin:6px 0 14px}.how li{margin:4px 0}.how h3{margin:14px 0 4px}
 .remn{background:color-mix(in srgb,var(--sky) 14%,transparent);border-color:color-mix(in srgb,var(--sky) 45%,transparent)}
 .sw{display:flex;gap:10px;align-items:center;font-size:16px;color:var(--ink);min-height:44px}
@@ -237,7 +238,7 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
 const STANDALONE=true;
-const APP_VER='10', APP_DATE='4.12.2026'; // bump together with CACHE in sw.js on every release
+const APP_VER='11', APP_DATE='4.12.2026'; // bump together with CACHE in sw.js on every release
 const SITE='https://mitamnim4u.github.io/'; // public address of the website version
 const SITE_A=`<a href="${SITE}">${SITE.slice(8,-1)}</a>`;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -710,7 +711,7 @@ function viewToday(){
   ${its.length?`<ul class="items">${its.map(itemLi).join('')}</ul>`:''}
   <div class="acts"><button class="btn ${plan?'pri':''}" data-act="plan" data-m="${mi}">${IC.ok}${plan?'נאכל לפי התפריט':'אכלתי לפי התפריט'}</button><button class="btn" data-act="photo" data-m="${mi}">${IC.cam}צילום</button><button class="btn" data-act="add" data-m="${mi}">${IC.plus}החלפה / אחר</button></div></div>`}).join('');
  const extra=D.items.filter(i=>i.meal==null);
- return `${instBanner()}${remBanner()}<section><h2>ארוחות</h2>${meals}<div class="card"><div class="mh"><h3>מחוץ לתפריט</h3><span class="kc">${extra.reduce((s,i)=>s+(+i.kcal||0),0)} קק״ל</span></div>${extra.length?`<ul class="items">${extra.map(itemLi).join('')}</ul>`:'<p class="small" style="margin:4px 0">נשנוש, משקה או מנה חופשית.</p>'}<div class="acts" style="margin-top:8px"><button class="btn" data-act="photo" data-m="">${IC.cam}צילום</button><button class="btn" data-act="add" data-m="">${IC.plus}הוספה ידנית</button></div>${canPhoto()?'':'<p class="small">צילום ארוחות לא זמין כרגע. אפשר להזין ידנית.</p>'}</div></section>
+ return `${instBanner()}${remBanner()}${AI_PARSE?`<button class="btn qbtn" data-act="quick">${IC.plus}עדכון מהיר: מה אכלת, שתית או התאמנת?</button>`:''}<section><h2>ארוחות</h2>${meals}<div class="card"><div class="mh"><h3>מחוץ לתפריט</h3><span class="kc">${extra.reduce((s,i)=>s+(+i.kcal||0),0)} קק״ל</span></div>${extra.length?`<ul class="items">${extra.map(itemLi).join('')}</ul>`:'<p class="small" style="margin:4px 0">נשנוש, משקה או מנה חופשית.</p>'}<div class="acts" style="margin-top:8px"><button class="btn" data-act="photo" data-m="">${IC.cam}צילום</button><button class="btn" data-act="add" data-m="">${IC.plus}הוספה ידנית</button></div>${canPhoto()?'':'<p class="small">צילום ארוחות לא זמין כרגע. אפשר להזין ידנית.</p>'}</div></section>
  <section class="row2"><div class="card"><h3>מים</h3><p class="small" style="margin:2px 0 8px">${D.water||0} מתוך 12 כוסות</p><div class="cups">${Array.from({length:12},(_,i)=>`<button class="cup ${i<(D.water||0)?'on':''}" data-act="water" data-n="${i+1}" aria-label="${i+1} כוסות"></button>`).join('')}</div></div>
  <div class="card"><h3>שקילה</h3><p class="small" style="margin:2px 0 8px">יעד: ${S.profile.wt} ק״ג · התחלה: ${S.profile.w0} ק״ג</p><div class="inl"><input id="wIn" type="number" inputmode="decimal" step="0.1" placeholder="ק״ג" value="${D.weight??''}"><button class="btn pri" data-act="weight">שמירה</button></div></div></section>
  <section><h2>האימון של היום</h2>${woCard(d)}</section>`;
@@ -921,6 +922,81 @@ function render(){
 const uidN=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 function addItem(d,it){const D=day(d,true);D.items.push({id:uidN(),t:Date.now(),...it});persist(d);render()}
 function sheet(html){$('#sheetIn').innerHTML=html;$('#sheet').classList.add('open');const f=$('#sheetIn button,#sheetIn input');f&&f.focus()}
+/* ---------- quick chat: free-text logging of food, water, weight and workouts ---------- */
+const AI_PARSE=AI_PROXY?AI_PROXY.replace(/\/estimate$/,'/parse'):'';
+const QC=[]; // this session's chat bubbles: {me:bool,html:string}
+function quickSheet(prefill){
+ sheet(`<div class="bar"><h2>עדכון מהיר</h2><button class="ib" data-act="close" aria-label="סגירה">×</button></div>
+ <div class="qlog" id="qlog" aria-live="polite">${QC.length?QC.map(qBubble).join(''):'<p class="small" style="margin:0">כתבו במילים שלכם מה אכלתם, שתיתם או התאמנתם, והכול נרשם להיום. למשל: <i>"אכלתי בצהריים שניצל עם אורז"</i>, <i>"שתיתי 2 כוסות"</i>, <i>"שקלתי 88.4"</i>, <i>"25 שכיבות סמיכה, קושי 7"</i>.</p>'}</div>
+ <div class="qin"><textarea id="qtx" rows="2" maxlength="500" placeholder="מה אכלת, שתית או התאמנת?">${esc(prefill||'')}</textarea><button class="btn pri" data-act="qsend">שליחה</button></div>`);
+ const t=$('#qtx');if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}
+ qScroll();
+}
+const qBubble=b=>`<div class="qb ${b.me?'me':'bot'}">${b.html}</div>`;
+function qScroll(){const l=$('#qlog');if(l)l.scrollTop=l.scrollHeight}
+function qPush(me,html){QC.push({me,html});const l=$('#qlog');if(!l)return;if(QC.length===1)l.innerHTML='';l.insertAdjacentHTML('beforeend',qBubble(QC[QC.length-1]));qScroll();return QC.length-1}
+function qSet(i,html){QC[i].html=html;const l=$('#qlog');if(l&&l.children[i])l.children[i].innerHTML=html;qScroll()}
+// simple messages are understood on the device, without the service
+function qLocal(t){
+ const s=t.trim().replace(/[.!]+$/,'');let m;
+ if(/^(שתיתי\s+)?כוס(\s+מים)?$/.test(s))return {food:[],water:1};
+ if((m=s.match(/^(?:שתיתי\s+)?(\d{1,2})\s+כוסות(?:\s+מים)?$/)))return {food:[],water:+m[1]};
+ if((m=s.match(/^(?:שקלתי|משקל|שוקל|שוקלת)\s*:?\s*(\d{2,3}(?:\.\d{1,2})?)\s*(?:ק"ג|ק״ג|קג|קילו)?$/)))return {food:[],water:0,weight:+m[1]};
+ return null;
+}
+function nearestMeal(){const now=new Date(),nm=now.getHours()*60+now.getMinutes();let best=0,bd=1e9;MEALS.forEach((x,i)=>{const [h,mm]=mealTime(i).split(':').map(Number),df=Math.abs(h*60+mm-nm);if(df<bd){bd=df;best=i}});return best}
+function qApply(v){
+ const d=today(),D=day(d,true),undo={d,ids:[],water:0,weight:D.weight,wo:JSON.parse(JSON.stringify(D.wo||{}))},lines=[];
+ (Array.isArray(v.food)?v.food:[]).slice(0,15).forEach(f=>{
+  const kcal=Math.max(0,Math.min(3000,Math.round(+f.kcal||0))),type=PK[f.type]?f.type:'mixed';
+  const meal=Number.isInteger(f.meal)&&f.meal>=0&&f.meal<MEALS.length?f.meal:nearestMeal();
+  const p=PK[type]&&type!=='veg'?{[type]:Math.round(kcal/PK[type]*2)/2}:{};
+  const it={id:uidN(),t:Date.now(),meal,name:String(f.name||'פריט').replace(/[<>`]/g,'').slice(0,60),kcal,p,src:'chat'};
+  D.items.push(it);undo.ids.push(it.id);lines.push(`${esc(it.name)}: ${kcal} קק״ל <span class="small">(${MEALS[meal].n})</span>`);
+ });
+ const w=Math.round(+v.water||0);
+ if(w>0&&w<=20){D.water=(D.water||0)+w;undo.water=w;lines.push(`מים: ${w} ${w===1?'כוס':'כוסות'} <span class="small">(היום ${D.water})</span>`)}
+ const kg=+v.weight;
+ if(kg>20&&kg<400){D.weight=r1(kg);lines.push(`משקל: ${D.weight} ק״ג`)}
+ const o=v.workout;
+ if(o&&typeof o==='object'){
+  const W={...D.wo,done:true},int=(x,a,b)=>Number.isInteger(+x)&&+x>=a&&+x<=b?+x:null,got=[];
+  const mn=int(o.min,1,600);if(mn!=null){W.min=mn;got.push(mn+' דקות')}
+  const rp=int(o.rpe,1,10);if(rp!=null){W.rpe=rp;got.push('קושי '+rp)}
+  [['push','שכיבות סמיכה'],['pull','עליות מתח'],['dips','מקבילים']].forEach(([k,n])=>{const x=int(o[k],1,500);if(x!=null){W[k]=String(x);got.push(x+' '+n)}});
+  if(typeof o.run3k==='string'&&/^\d{1,2}:\d{2}$/.test(o.run3k)){W.run=o.run3k;got.push('3 ק״מ ב-'+o.run3k)}
+  if(o.note){const n=String(o.note).replace(/[<>`]/g,'').slice(0,120);W.note=W.note?W.note+'\n'+n:n}
+  D.wo=W;lines.push('אימון: '+(got.length?got.join(', '):'סומן כבוצע'));
+ }
+ persist(d);render();
+ return {undo,lines};
+}
+async function qSend(){
+ const t=$('#qtx'),txt=(t&&t.value||'').trim();if(!txt)return;
+ t.value='';qPush(true,esc(txt));
+ const bi=qPush(false,'<span class="spin"></span> רושם…');
+ let v=qLocal(txt);
+ if(!v){
+  if(!AI_PARSE){qSet(bi,'השירות לא זמין כרגע. אפשר לרשום ידנית במסך היום.');return}
+  try{
+   const res=await fetch(AI_PARSE,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:txt})});
+   const j=await res.json().catch(()=>({}));
+   if(!res.ok){qSet(bi,j.error==='user_cap'?'הגעתם למגבלת ההודעות להיום. אפשר לרשום ידנית במסך היום.':j.error==='daily_cap'?'השירות הגיע למגבלה היומית שלו. אפשר לרשום ידנית במסך היום.':j.error==='upstream_busy'?'השירות עמוס כרגע. נסו שוב בעוד דקה.':'לא הצלחתי להבין את זה כרגע. נסו שוב.');return}
+   const mm=String(j.text||'').match(/\{[\s\S]*\}/);v=mm?JSON.parse(mm[0]):null;
+  }catch(e){qSet(bi,'אין חיבור לאינטרנט. הודעות פשוטות כמו "שתיתי 2 כוסות" או "שקלתי 88" עובדות גם בלי חיבור.');return}
+ }
+ if(!v){qSet(bi,'לא הצלחתי להבין את זה. נסו לנסח אחרת.');return}
+ const r=qApply(v);
+ if(!r.lines.length){qSet(bi,esc(String(v.reply||'לא מצאתי מה לרשום. כתבו מה אכלתם, שתיתם או התאמנתם.').slice(0,200)));return}
+ QU[bi]=r.undo;
+ qSet(bi,'<b>נרשם להיום:</b><br>'+r.lines.join('<br>')+`<div><button class="lnk" data-act="qundo" data-i="${bi}">ביטול</button></div>`);
+}
+const QU={};
+function qUndo(i){
+ const u=QU[i];if(!u)return;delete QU[i];
+ const D=day(u.d,true);D.items=D.items.filter(x=>!u.ids.includes(x.id));D.water=Math.max(0,(D.water||0)-u.water);D.weight=u.weight;D.wo=u.wo;
+ persist(u.d);render();qSet(i,'<span class="small">בוטל.</span>');
+}
 function closeSheet(){$('#sheet').classList.remove('open');$('#sheetIn').innerHTML='';if(photoURL){URL.revokeObjectURL(photoURL);photoURL=null}}
 let addCtx={m:null,ty:'carb'},photoURL=null,photoBlob=null,est=null;
 function addSheet(){
@@ -1030,6 +1106,9 @@ document.addEventListener('click',e=>{
  case 'retry':runEstimate();break;
  case 'tomanual':closeSheet();addSheet();break;
  case 'erm':est.items.splice(+b.dataset.i,1);photoSheet('ok');break;
+ case 'quick':quickSheet('');break;
+ case 'qsend':qSend();break;
+ case 'qundo':qUndo(+b.dataset.i);break;
  case 'eadd':{const mv=$('#eMeal').value,meal=mv===''?null:+mv;const D=day(d,true);est.items.forEach(it=>{const p=PK[it.type]&&it.type!=='veg'?{[it.type]:Math.round(it.kcal/PK[it.type]*2)/2}:{};D.items.push({id:uidN(),t:Date.now(),meal,name:it.name,kcal:it.kcal,p,src:'photo'})});persist(d);closeSheet();render();break}
  case 'close':closeSheet();break;
  case 'pg':V.pg=b.dataset.g;render();break;
@@ -1064,9 +1143,10 @@ let impData=null;
 const cleanImp=v=>typeof v==='string'?v.replace(/[<>`]/g,'').slice(0,500):Array.isArray(v)?v.slice(0,5000).map(cleanImp):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>k!=='__proto__'&&k!=='constructor').map(([k,x])=>[k.replace(/[<>`]/g,''),cleanImp(x)])):(typeof v==='number'&&isFinite(v))||typeof v==='boolean'||v===null?v:null;
 $('#imp').addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());const d=j&&j.app==='dietsport'?j.data:j;if(!d||typeof d.days!=='object'||!d.profile)throw 0;impData={profile:cleanImp(d.profile),days:cleanImp(d.days)};const n=Object.keys(d.days).length;sheet(`<h2>לשחזר מהגיבוי?</h2><p>בקובץ יש ${n} ימים${j.exported?' מ-'+esc(String(j.exported).slice(0,10)):''}. הנתונים הנוכחיים במכשיר הזה יוחלפו.</p><div class="acts"><button class="btn pri" data-act="impok">שחזור</button><button class="btn" data-act="close">ביטול</button></div>`)}catch(err){const m=$('#bkMsg');if(m)m.textContent='הקובץ לא נראה כמו גיבוי של האפליקציה.'}});
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='qv'&&(!S.profile||V.quiz)){e.preventDefault();quizNext();return}if(e.key==='Escape'&&$('#sheet').classList.contains('open'))closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&e.target.id==='qtx'){e.preventDefault();qSend();return}if(e.key==='Enter'&&e.target.id==='qv'&&(!S.profile||V.quiz)){e.preventDefault();quizNext();return}if(e.key==='Escape'&&$('#sheet').classList.contains('open'))closeSheet()});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(!(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))&&pendingRender){pendingRender=false;render()}},0));
 render();
+{const q=new URLSearchParams(location.search);if(q.has('quick')||q.has('text')||q.has('title')){const t=[q.get('title'),q.get('text')].filter(Boolean).join(' ').slice(0,500);history.replaceState(null,'',location.pathname);if(S.profile&&AI_PARSE)quickSheet(t)}}
 if('serviceWorker' in navigator&&/^https:|^http:\/\/localhost/.test(location.href))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
