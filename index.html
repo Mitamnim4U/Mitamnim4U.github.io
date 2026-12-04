@@ -170,6 +170,8 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 .wp p{margin:0 0 6px}
 .eff{margin:12px 0;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--sky) 12%,transparent)}
 .day h3{margin-top:14px}
+.inst{background:color-mix(in srgb,var(--herb) 12%,transparent);border-color:color-mix(in srgb,var(--herb) 45%,transparent)}.inst .acts{margin-top:8px}
+.how ol{padding-inline-start:22px;margin:6px 0 14px}.how li{margin:4px 0}.how h3{margin:14px 0 4px}
 .remn{background:color-mix(in srgb,var(--sky) 14%,transparent);border-color:color-mix(in srgb,var(--sky) 45%,transparent)}
 .sw{display:flex;gap:10px;align-items:center;font-size:16px;color:var(--ink);min-height:44px}
 .sw input{width:22px;height:22px;min-height:0}
@@ -427,6 +429,31 @@ const toMin=t=>{const[h,m]=String(t).split(':').map(Number);return h*60+(m||0)};
 const fromMin=n=>`${pad(Math.floor(n/60)%24)}:${pad(n%60)}`;
 function waterSlots(){const r=rem(),a=toMin(r.wFrom),b=toMin(r.wTo),st=Math.max(30,Math.round(r.wEvery*60)),o=[];for(let t=a;t<=b&&o.length<24;t+=st)o.push(t);return o}
 function waterExpected(nowMin){const r=rem(),a=toMin(r.wFrom),b=toMin(r.wTo);if(nowMin<=a)return 0;if(nowMin>=b)return 12;return Math.round(12*(nowMin-a)/(b-a))}
+// ---------- install to home screen ----------
+const IK='dietsport.inst';
+let instEvt=null;
+const isStandaloneApp=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isMobile=isIOS||/android/i.test(navigator.userAgent);
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e;if(STANDALONE&&typeof render==='function'&&S.profile)render()});
+window.addEventListener('appinstalled',()=>{instEvt=null;localStorage.setItem(IK,'installed');render()});
+function instDismissed(){const v=localStorage.getItem(IK);if(!v)return false;if(v==='installed')return true;return Date.now()-(+v)<14*864e5}
+function instBanner(){
+ if(!STANDALONE||isStandaloneApp()||instDismissed()||!S.profile||demo||V.date!==today())return '';
+ if(!instEvt&&!isMobile)return '';
+ return `<div class="note inst"><b>להתקין את האפליקציה במסך הבית?</b> היא תיפתח במסך מלא, כמו כל אפליקציה, ותעבוד גם בלי אינטרנט.<div class="acts">${instEvt?'<button class="btn pri" data-act="install">התקנה</button>':'<button class="btn pri" data-act="instHow">איך מתקינים</button>'}<button class="btn" data-act="instLater">לא עכשיו</button></div></div>`;
+}
+function instSection(){
+ if(!STANDALONE||isStandaloneApp())return '';
+ return `<section><h2>התקנה למסך הבית</h2><div class="card"><p style="margin-top:0">אפשר להתקין את האפליקציה בטלפון או במחשב. היא מקבלת סמל משלה, נפתחת במסך מלא ועובדת גם בלי אינטרנט. אין צורך בחנות אפליקציות.</p><div class="acts">${instEvt?'<button class="btn pri" data-act="install">התקנה</button>':''}<button class="btn${instEvt?'':' pri'}" data-act="instHow">הוראות התקנה</button></div></div></section>`;
+}
+const SHARE_SVG='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="כפתור השיתוף" style="vertical-align:-4px"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/></svg>';
+function instHow(){
+ const ios=`<h3>אייפון ואייפד</h3><ol><li>פותחים את האתר ב-Safari.</li><li>לוחצים על כפתור השיתוף ${SHARE_SVG}. באייפון הוא בתחתית המסך, ובאייפד למעלה.</li><li>גוללים מטה ובוחרים <b>הוספה למסך הבית</b>.</li><li>לוחצים <b>הוסף</b>.</li></ol>`;
+ const and=`<h3>אנדרואיד</h3><ol><li>פותחים את האתר ב-Chrome.</li><li>לוחצים על התפריט ⋮ בפינה העליונה.</li><li>בוחרים <b>התקנת אפליקציה</b> או <b>הוספה למסך הבית</b>.</li></ol>`;
+ const pc=`<h3>מחשב</h3><p>ב-Chrome או ב-Edge לוחצים על סמל ההתקנה בקצה שורת הכתובת.</p>`;
+ sheet(`<div class="how"><h2>התקנה למסך הבית</h2>${isIOS?ios+and:and+ios}${isMobile?'':pc}<p class="small">באייפון, האפליקציה שבמסך הבית שומרת נתונים בנפרד מ-Safari. אם כבר הזנתם נתונים ב-Safari, ייצאו גיבוי בלשונית "התוכנית" וייבאו אותו באפליקציה אחרי ההתקנה.</p></div><div class="acts"><button class="btn pri" data-act="close">הבנתי</button></div>`);
+}
 function remBanner(){
  if(V.date!==today()||!S.profile)return '';
  const r=rem(),now=new Date(),nm=now.getHours()*60+now.getMinutes(),D=S.days[today()]||{items:[],water:0};
@@ -662,7 +689,7 @@ function viewToday(){
   ${its.length?`<ul class="items">${its.map(itemLi).join('')}</ul>`:''}
   <div class="acts"><button class="btn ${plan?'pri':''}" data-act="plan" data-m="${mi}">${IC.ok}${plan?'נאכל לפי התפריט':'אכלתי לפי התפריט'}</button><button class="btn" data-act="photo" data-m="${mi}">${IC.cam}צילום</button><button class="btn" data-act="add" data-m="${mi}">${IC.plus}החלפה / אחר</button></div></div>`}).join('');
  const extra=D.items.filter(i=>i.meal==null);
- return `${remBanner()}<section><h2>ארוחות</h2>${meals}<div class="card"><div class="mh"><h3>מחוץ לתפריט</h3><span class="kc">${extra.reduce((s,i)=>s+(+i.kcal||0),0)} קק״ל</span></div>${extra.length?`<ul class="items">${extra.map(itemLi).join('')}</ul>`:'<p class="small" style="margin:4px 0">נשנוש, משקה או מנה חופשית.</p>'}<div class="acts" style="margin-top:8px"><button class="btn" data-act="photo" data-m="">${IC.cam}צילום</button><button class="btn" data-act="add" data-m="">${IC.plus}הוספה ידנית</button></div>${hasKey()?'':'<p class="small">להערכת קלוריות מתמונה צריך לחבר מפתח Gemini בלשונית התוכנית.</p>'}</div></section>
+ return `${instBanner()}${remBanner()}<section><h2>ארוחות</h2>${meals}<div class="card"><div class="mh"><h3>מחוץ לתפריט</h3><span class="kc">${extra.reduce((s,i)=>s+(+i.kcal||0),0)} קק״ל</span></div>${extra.length?`<ul class="items">${extra.map(itemLi).join('')}</ul>`:'<p class="small" style="margin:4px 0">נשנוש, משקה או מנה חופשית.</p>'}<div class="acts" style="margin-top:8px"><button class="btn" data-act="photo" data-m="">${IC.cam}צילום</button><button class="btn" data-act="add" data-m="">${IC.plus}הוספה ידנית</button></div>${hasKey()?'':'<p class="small">להערכת קלוריות מתמונה צריך לחבר מפתח Gemini בלשונית התוכנית.</p>'}</div></section>
  <section class="row2"><div class="card"><h3>מים</h3><p class="small" style="margin:2px 0 8px">${D.water||0} מתוך 12 כוסות</p><div class="cups">${Array.from({length:12},(_,i)=>`<button class="cup ${i<(D.water||0)?'on':''}" data-act="water" data-n="${i+1}" aria-label="${i+1} כוסות"></button>`).join('')}</div></div>
  <div class="card"><h3>שקילה</h3><p class="small" style="margin:2px 0 8px">יעד: ${S.profile.wt} ק״ג · התחלה: ${S.profile.w0} ק״ג</p><div class="inl"><input id="wIn" type="number" inputmode="decimal" step="0.1" placeholder="ק״ג" value="${D.weight??''}"><button class="btn pri" data-act="weight">שמירה</button></div></div></section>
  <section><h2>האימון של היום</h2>${woCard(d)}</section>`;
@@ -770,6 +797,7 @@ function viewPlan(){
  ${gemSection()}
  <section><h2>גיבוי והעברה למכשיר אחר</h2><div class="card"><p style="margin-top:0">הנתונים נשמרים רק בדפדפן הזה. כדאי לייצא גיבוי פעם בשבוע, ולייבא אותו כשעוברים לטלפון חדש. המפתח של Gemini לא נכלל בגיבוי.</p><div class="acts"><button class="btn pri" data-act="export">ייצוא גיבוי</button><button class="btn" data-act="import">ייבוא מגיבוי</button></div><p class="small" id="bkMsg"></p></div></section>
  <p class="small" style="text-align:center"><a href="privacy.html" target="_blank" rel="noopener">מדיניות פרטיות</a></p>
+ ${instSection()}
  ${remSection()}
  <section><div class="bar"><h2>תפריט יומי</h2><div class="acts"><button class="btn ${g==='m'?'pri':''}" data-act="pg" data-g="m">גבר 1800</button><button class="btn ${g==='f'?'pri':''}" data-act="pg" data-g="f">אישה 1500</button></div></div>${menu}</section>
  <section><h2>רשימת החלפות</h2><p class="small">כל שורה שווה למנה אחת מאותו סוג. אפשר להחליף בחופשיות בתוך אותו סוג.</p>${subs}</section>
@@ -951,6 +979,9 @@ document.addEventListener('click',e=>{
  case 'rdiscard':R.pending=null;R.pts=[];R.dist=0;R.sec=0;closeSheet();render();break;
  case 'rshow':{const r=(S.days[b.dataset.k].runs||[])[+b.dataset.i];if(r){R.show=r.pts;initMap();$('#map').scrollIntoView({block:'center'})}break}
  case 'near':findNear();break;
+ case 'install':if(instEvt){const e=instEvt;e.prompt();e.userChoice.then(c=>{if(c.outcome==='accepted')localStorage.setItem(IK,'installed');instEvt=null;render()}).catch(()=>{})}else instHow();break;
+ case 'instHow':instHow();break;
+ case 'instLater':localStorage.setItem(IK,String(Date.now()));render();break;
  case 'ro':{const o=getRO(),k=b.dataset.k,v=b.dataset.v;o[k]=k==='km'||k==='green'?+v:k==='crowd'?v==='true':v;localStorage.setItem(ROK,JSON.stringify(o));render();break}
  case 'rbuild':buildRoutes();break;
  case 'rclear':R.plan=null;R.off=false;render();break;
