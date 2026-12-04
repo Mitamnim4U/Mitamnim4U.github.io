@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מדיניות פרטיות: מאזן תזונה וכושר</title>
+<meta name="theme-color" content="#1d6a42">
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.65 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;max-width:720px;margin:0 auto;padding:20px 18px 48px;color:light-dark(#13201a,#e8f0eb);background:light-dark(#fff,#0e1411)}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 6px}
+p,li{margin:6px 0}ul{padding-inline-start:22px}
+.muted{color:light-dark(#56665d,#9bada2);font-size:14px}
+a{color:light-dark(#1d6a42,#62c08a)}
+hr{border:0;border-top:1px solid light-dark(#dfe7e2,#25312b);margin:36px 0}
+</style>
+</head>
+<body>
+<h1>מדיניות פרטיות</h1>
+<p class="muted">מאזן תזונה וכושר · עדכון אחרון: 4 בדצמבר 2026</p>
+
+<h2>בקצרה</h2>
+<ul>
+<li>אין לאפליקציה שרת משלה, ואין בה הרשמה, פרסומות או כלי מעקב וסטטיסטיקה.</li>
+<li>כל מה שאתם מזינים נשמר רק במכשיר שלכם.</li>
+<li>מידע יוצא מהמכשיר רק כשאתם מפעילים פעולה שצריכה שירות חיצוני, כמו הערכת קלוריות מתמונה או בניית מסלול ריצה. הפירוט בהמשך.</li>
+</ul>
+
+<h2>מה נשמר במכשיר</h2>
+<p>פרופיל (שם פרטי לבחירתכם, מגדר, גובה, משקל ורמת כושר), ארוחות וקלוריות, שתייה, משקל, אימונים, ריצות עם מסלול ה-GPS שלהן, והגדרות תזכורות. המידע נשמר באחסון המקומי של האפליקציה ולא נשלח אלינו. כדי למחוק אותו, מוחקים את נתוני האפליקציה או מסירים אותה. אפשר גם לייצא קובץ גיבוי, שנשמר איפה שתבחרו.</p>
+
+<h2>מה יוצא מהמכשיר, ומתי</h2>
+<ul>
+<li><b>הערכת קלוריות מתמונה (Google Gemini):</b> רק אם חיברתם מפתח Gemini משלכם ולחצתם לצלם ארוחה. התמונה, מוקטנת, נשלחת ישירות ל-Google לפי תנאי השימוש של Google ובחשבון שלכם. המפתח נשמר רק במכשיר.</li>
+<li><b>בניית מסלול ריצה וחיפוש מתקנים:</b> המיקום הנוכחי נשלח לשירותי OpenStreetMap (Overpass, ובמקרה הצורך שירות הניווט Valhalla), ונקודות המסלול נשלחות ל-Open-Meteo לבדיקת גובה. המידע נשלח בלי שם ובלי מזהה.</li>
+<li><b>מפה:</b> אריחי המפה נטענים מ-OpenStreetMap לפי האזור שמוצג.</li>
+<li><b>גופנים וספריות:</b> הגופנים נטענים מ-Google Fonts וספריית המפה מ-unpkg. שירותים אלה רואים כתובת IP, כמו בכל אתר.</li>
+</ul>
+<p>מעקב הריצה ב-GPS פועל רק כשאתם לוחצים "התחלת מעקב", והמסלול נשמר רק במכשיר.</p>
+
+<h2>הרשאות</h2>
+<ul>
+<li><b>מיקום:</b> למעקב ריצה ולבניית מסלולים.</li>
+<li><b>מצלמה או תמונות:</b> לצילום ארוחה, רק כשאתם בוחרים בזה.</li>
+<li><b>התראות:</b> לתזכורות ארוחות ושתייה, אם הפעלתם אותן.</li>
+</ul>
+
+<h2>ילדים</h2>
+<p>האפליקציה מיועדת למבוגרים ואינה מיועדת לילדים מתחת לגיל 13.</p>
+
+<h2>בריאות</h2>
+<p>האפליקציה אינה ייעוץ רפואי. התפריטים ותוכנית האימונים הם כלליים. לפני שינוי בתזונה או התחלת אימונים, ובמיוחד אם יש לכם מצב רפואי, התייעצו עם רופא או דיאטנית.</p>
+
+<h2>יצירת קשר</h2>
+<p>שאלות על הפרטיות: <a href="https://github.com/Mitamnim4U/Mitamnim4U.github.io/issues">פנייה דרך GitHub</a></p>
+
+<hr>
+<h1 dir="ltr" lang="en" style="text-align:left">Privacy policy (summary)</h1>
+<div dir="ltr" lang="en" style="text-align:left">
+<p>The app has no server, no sign-up, no ads and no analytics. Everything you enter (profile, meals, weight, workouts, runs with their GPS track, reminder settings) stays on your device. Data leaves the device only when you use a feature that needs an outside service:</p>
+<ul>
+<li>meal photos go directly to Google Gemini, using your own API key;</li>
+<li>your current location goes to OpenStreetMap services (Overpass, Valhalla) when you build a running route or search nearby, and route points go to Open-Meteo for elevation, with no name or identifier;</li>
+<li>map tiles load from OpenStreetMap, fonts from Google Fonts, and the map library from unpkg.</li>
+</ul>
+<p>To delete your data, clear the app's data or uninstall it. The app is not medical advice and is not directed at children under 13. Contact: <a href="https://github.com/Mitamnim4U/Mitamnim4U.github.io/issues">GitHub issues</a></p>
+</div>
+</body>
+</html>
