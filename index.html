@@ -238,7 +238,7 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
 const STANDALONE=true;
-const APP_VER='11', APP_DATE='4.12.2026'; // bump together with CACHE in sw.js on every release
+const APP_VER='12', APP_DATE='5.12.2026'; // bump together with CACHE in sw.js on every release
 const SITE='https://mitamnim4u.github.io/'; // public address of the website version
 const SITE_A=`<a href="${SITE}">${SITE.slice(8,-1)}</a>`;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -383,7 +383,7 @@ function persist(key){saveLocal()}
 let sync='local';
 function setSync(s){sync=s;const el=$('#sync');if(el)el.textContent=syncText()}
 const syncText=()=>demo?'הדגמה — לא נשמר':sync==='full'?'האחסון בדפדפן מלא — כדאי לייצא גיבוי':'נשמר במכשיר הזה';
-const day=(d,mk)=>{let x=S.days[d];if(!x&&mk)x=S.days[d]={items:[],water:0,weight:null,wo:{}};return x};
+const day=(d,mk)=>{let x=S.days[d];if(!x&&mk)x=S.days[d]={items:[],water:0,weight:null,wo:{}};if(x){if(!Array.isArray(x.items))x.items=[];if(!x.wo||typeof x.wo!=='object')x.wo={}}return x};
 const eaten=d=>(S.days[d]?.items||[]).reduce((s,i)=>s+(+i.kcal||0),0);
 const target=()=>PLANS[S.profile?.g||'m'].kcal;
 const lastWeight=(upto)=>{const ks=Object.keys(S.days).filter(k=>S.days[k].weight&&(!upto||k<=upto)).sort();return ks.length?S.days[ks[ks.length-1]].weight:S.profile?.w0};
@@ -793,7 +793,7 @@ function drawWeight(){
  const W=s.clientWidth,H=s.clientHeight;if(!W)return;
  const P=S.profile;const all=[...pts.map(p=>p.v),P.wt,P.w0];
  const lo=Math.floor(Math.min(...all)-1),hi=Math.ceil(Math.max(...all)+1);
- const d0=P.start<(pts[0]?.d||P.start)?P.start:pts[0].d,d1=pts.length?pts[pts.length-1].d:addD(P.start,7);
+ const d0=pts.length&&pts[0].d<P.start?pts[0].d:P.start,d1=pts.length?pts[pts.length-1].d:addD(P.start,7);
  const span=Math.max(7,diffD(d0,d1)),L=W<520?34:44,R=12,T=14,B=28;
  const x=d=>L+(diffD(d0,d)/span)*(W-L-R),yv=v=>T+(hi-v)/(hi-lo)*(H-T-B);
  const step=Math.max(1,Math.ceil((hi-lo)/(W<520?4:6)));
@@ -909,7 +909,7 @@ function render(){
   if(V.tab==='week'){const ws=weekStart(V.wk),we=addD(ws,6);sub=`${pd(ws).getDate()}.${pd(ws).getMonth()+1} – ${pd(we).getDate()}.${pd(we).getMonth()+1}`;const s=sessionFor(ws)||sessionFor(we);if(s)sub+=` · שבוע ${s.w} בתוכנית`;nav='wk'}
   if(V.tab==='month'){const[y,m]=V.mo.split('-').map(Number);sub=`${MON[m-1]} ${y}`;nav='mo'}
   if(V.tab==='run')sub=R.on?(R.paused?'מושהה':'מעקב פעיל'):'מעקב GPS ומסלולים';
-  if(V.tab==='plan')sub=`${esc(S.profile.name||'')} · ${target()} קק״ל · רמת כושר: ${LVL[S.profile.sw||1]||'מותאם'}`;
+  if(V.tab==='plan')sub=`${S.profile.name||''} · ${target()} קק״ל · רמת כושר: ${LVL[S.profile.sw||1]||'מותאם'}`;
   $('#top').innerHTML=`<div class="bar">${nav?`<div class="nav"><button class="ib" data-act="${nav}prev" aria-label="הקודם">${IC.l}</button><button class="ib" data-act="${nav}next" aria-label="הבא">${IC.r}</button></div>`:''}<div style="flex:1"><h1>${ttl}</h1><div class="sync">${esc(sub)} · <span id="sync">${syncText()}</span></div></div></div>`;
   $('#main').innerHTML=V.tab==='week'?viewWeek():V.tab==='month'?viewMonth():V.tab==='run'?viewRun():viewPlan();
   if(V.tab==='run'&&STANDALONE){runFigs();initMap()}
@@ -1102,7 +1102,7 @@ document.addEventListener('click',e=>{
  case 'gdel':G={key:'',model:G.model};saveG();render();break;
  case 'export':{const blob=new Blob([JSON.stringify({app:'dietsport',v:1,exported:new Date().toISOString(),data:S},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`diet-backup-${today()}.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);$('#bkMsg').textContent='קובץ הגיבוי נוצר. שמרו אותו בדרייב או שלחו לעצמכם.';break}
  case 'import':$('#imp').value='';$('#imp').click();break;
- case 'impok':if(impData){S=impData;impData=null;demo=false;saveLocal();closeSheet();V.tab='today';render()}break;
+ case 'impok':if(impData){S=impData;impData=null;demo=false;saveLocal();Q.i=0;Q.a={};QC.length=0;for(const k in QU)delete QU[k];closeSheet();V.quiz=false;V.tab='today';V.date=today();render()}break;
  case 'retry':runEstimate();break;
  case 'tomanual':closeSheet();addSheet();break;
  case 'erm':est.items.splice(+b.dataset.i,1);photoSheet('ok');break;
@@ -1125,7 +1125,14 @@ document.addEventListener('click',e=>{
  case 'demo':makeDemo();demo=true;V.quiz=false;V.tab='today';V.date=today();render();scrollTo(0,0);break;
  case 'undemo':demo=false;Q.i=0;Q.a={};V.quiz=false;S={profile:null,days:{}};try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j&&j.days)S=j}catch(e){}render();break;
  case 'reset':sheet(`<h2>למחוק את כל הנתונים?</h2><p>הפרופיל, הארוחות, השקילות והאימונים יימחקו מהמכשיר הזה. כדאי לייצא גיבוי לפני כן. אי אפשר לבטל את זה.</p><div class="acts"><button class="btn warn" data-act="reset2">מחיקה</button><button class="btn" data-act="close">ביטול</button></div>`);break;
- case 'reset2':{if(!demo){Object.keys(S.days).forEach(k=>{delete S.days[k];persist(k)});S.profile=null;persist('profile')}else{demo=false;S={profile:null,days:{}}}closeSheet();V.tab='today';render();break}
+ case 'reset2':{
+  // wipe the saved data and everything held in memory from the old profile (questionnaire answers, chat, route)
+  if(R.on){if(R.watch!=null)navigator.geolocation.clearWatch(R.watch);clearInterval(R.timer);try{R.lock&&R.lock.release()}catch(e){}R.on=false;R.paused=false}
+  R.pending=null;R.pts=[];R.dist=0;R.sec=0;R.k3=null;
+  if(!demo){try{[LS,FK,ROK].forEach(k=>localStorage.removeItem(k))}catch(e){}}
+  demo=false;S={profile:null,days:{}};Q.i=0;Q.a={};QC.length=0;for(const k in QU)delete QU[k];
+  R.plan=null;R.routes=null;R.rsel=0;R.rmsg='';R.show=null;
+  closeSheet();V.quiz=false;V.tab='today';V.date=today();render();scrollTo(0,0);break}
  }
 });
 document.addEventListener('change',e=>{
@@ -1146,6 +1153,10 @@ $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()})
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&e.target.id==='qtx'){e.preventDefault();qSend();return}if(e.key==='Enter'&&e.target.id==='qv'&&(!S.profile||V.quiz)){e.preventDefault();quizNext();return}if(e.key==='Escape'&&$('#sheet').classList.contains('open'))closeSheet()});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(!(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))&&pendingRender){pendingRender=false;render()}},0));
 render();
+let curDay=today(); // an app left open past midnight moves on to the new day
+function dayRoll(){const t=today();if(t===curDay)return;const old=curDay;curDay=t;if(V.date===old)V.date=t;if(weekStart(V.wk)===weekStart(old))V.wk=t;if(V.mo===old.slice(0,7))V.mo=t.slice(0,7);const busy=$('#sheet').classList.contains('open')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));if(!busy&&S.profile&&!V.quiz&&!R.on)render()}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')dayRoll()});
+setInterval(dayRoll,60000);
 {const q=new URLSearchParams(location.search);if(q.has('quick')||q.has('text')||q.has('title')){const t=[q.get('title'),q.get('text')].filter(Boolean).join(' ').slice(0,500);history.replaceState(null,'',location.pathname);if(S.profile&&AI_PARSE)quickSheet(t)}}
 if('serviceWorker' in navigator&&/^https:|^http:\/\/localhost/.test(location.href))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
