@@ -238,7 +238,7 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
 const STANDALONE=true;
-const APP_VER='14', APP_DATE='5.12.2026'; // bump together with CACHE in sw.js on every release
+const APP_VER='15', APP_DATE='5.12.2026'; // bump together with CACHE in sw.js on every release
 const SITE='https://mitamnim4u.github.io/'; // public address of the website version
 const SITE_A=`<a href="${SITE}">${SITE.slice(8,-1)}</a>`;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -380,7 +380,7 @@ let S={profile:null,days:{}},demo=false;
 const V={quiz:false,tab:'today',date:today(),wk:today(),mo:today().slice(0,7),pg:null};
 try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j&&j.days)S=j}catch(e){}
 let pendingRender=false;
-function saveLocal(){if(demo)return;try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){setSync('full')}}
+function saveLocal(){if(demo)return;try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){setSync('full')}if(typeof pushSoon==='function')pushSoon()}
 function persist(key){saveLocal()}
 let sync='local';
 function setSync(s){sync=s;const el=$('#sync');if(el)el.textContent=syncText()}
@@ -446,7 +446,7 @@ function gemErr(e){
 }
 
 /* ---------- reminders ---------- */
-const DEF_REM={meals:true,water:true,times:MEALS.map(m=>m.t),wFrom:'08:00',wTo:'21:00',wEvery:2};
+const DEF_REM={meals:true,water:true,wo:true,woT:'18:00',gap:true,times:MEALS.map(m=>m.t),wFrom:'08:00',wTo:'21:00',wEvery:2};
 const rem=()=>({...DEF_REM,...(S.profile&&S.profile.rem||{})});
 const mealTime=i=>rem().times[i]||MEALS[i].t;
 // ---------- flexible daily meal times ----------
@@ -501,6 +501,63 @@ const toMin=t=>{const[h,m]=String(t).split(':').map(Number);return h*60+(m||0)};
 const fromMin=n=>`${pad(Math.floor(n/60)%24)}:${pad(n%60)}`;
 function waterSlots(d){const r=rem(),{a,b}=dayWater(d),st=Math.max(30,Math.round(r.wEvery*60)),o=[];for(let t=a;t<=b&&o.length<24;t+=st)o.push(t);return o}
 function waterExpected(nowMin){const {a,b}=dayWater(today());if(nowMin<=a)return 0;if(nowMin>=b)return 12;return Math.round(12*(nowMin-a)/(b-a))}
+/* ---------- push notifications (arrive on the phone screen even when the app is closed) ---------- */
+// The app keeps the full text of the next day and a half of reminders on the phone (Cache Storage, read by sw.js)
+// and sends the server only its push address and the times. At each time the server wakes the phone with an empty push.
+const VAPID_PUB='BBMaSZmwPtFqnreNEmFxmHvmbjCr5731MoQ0iKg4eNKRVWf9vPEqn4CPP67xZTthvojyvLkO1NCL8z1AHgY2aaw';
+const PUSH_API=AI_PROXY?AI_PROXY.replace(/\/estimate$/,'/push/'):'';
+const PK_ON='dietsport.push',PK_SENT='dietsport.pushsent',PUSH_CACHE='dietsport-push';
+const pushSupported=()=>!!PUSH_API&&'serviceWorker' in navigator&&'PushManager' in window&&typeof Notification!=='undefined';
+const pushOn=()=>pushSupported()&&localStorage.getItem(PK_ON)==='on'&&Notification.permission==='granted';
+function waterExpectedAt(d,m){const {a,b}=dayWater(d);if(m<=a)return 0;if(m>=b)return 12;return Math.round(12*(m-a)/(b-a))}
+function pushSchedule(){
+ if(!S.profile||demo)return [];
+ const r=rem(),now=Date.now(),until=now+36*3600e3,out=[],td=today();
+ for(const d of [td,addD(td,1)]){
+  const D=S.days[d]||{items:[],water:0,wo:{}},dm=dayMeals(d),base=pd(d).getTime(),at=m=>base+m*60000,eaten=i=>(D.items||[]).some(x=>x.meal===i);
+  if(r.meals)dm.forEach((x,i)=>{if(!eaten(i))out.push({at:at(x.m),tag:`m-${d}-${i}`,title:`הגיע הזמן: ${MEALS[i].n}`,body:`לפי התפריט: ${PLANS[S.profile.g].meals[i].ex}`})});
+  if(r.gap){let j=-1;dm.forEach((x,i)=>{if(x.actual)j=i});const k=j+1;if(j>=0&&k<MEALS.length&&!eaten(k))out.push({at:at(dm[j].m+GAP_MAX+5),tag:`g-${d}-${k}`,title:'עברו שלוש שעות מהארוחה הקודמת',body:`לפי כללי התפריט כדאי לאכול עכשיו: ${MEALS[k].n}.`})}
+  if(r.water){const w=D.water||0;waterSlots(d).forEach(t=>{const ex=waterExpectedAt(d,t);if(w<ex)out.push({at:at(t),tag:`w-${d}-${t}`,title:'כוס מים',body:`כדאי להגיע ל-${ex} כוסות עד עכשיו. שתית ${w} מתוך 12.`})})}
+  if(r.wo){const s=sessionFor(d);if(s&&s.ty!=='rest'&&!(D.wo&&D.wo.done))out.push({at:at(toMin(r.woT)),tag:`t-${d}`,title:`האימון של היום: ${s.ti}`,body:`${s.min?s.min+' דקות · ':''}${rpeText(s.rpe)}`})}
+ }
+ return out.filter(x=>x.at>now+30e3&&x.at<until).sort((a,b)=>a.at-b.at).slice(0,60);
+}
+let pushT=null;
+function pushSoon(){if(!pushOn())return;clearTimeout(pushT);pushT=setTimeout(()=>pushSync(false),3000)}
+async function pushSync(force){
+ if(!pushOn())return;
+ try{
+  const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();
+  if(!sub){localStorage.removeItem(PK_ON);return}
+  const list=pushSchedule();
+  await (await caches.open(PUSH_CACHE)).put('/push-schedule',new Response(JSON.stringify(list),{headers:{'Content-Type':'application/json'}}));
+  const times=[...new Set(list.map(x=>Math.floor(x.at/60000)))];
+  const sig=sub.endpoint+'|'+times.join(','),prev=JSON.parse(localStorage.getItem(PK_SENT)||'{}');
+  if(!force&&prev.sig===sig&&Date.now()-(prev.at||0)<12*3600e3)return; // nothing changed: save the server a write
+  const res=await fetch(PUSH_API+'sub',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint,times})});
+  if(res.ok)localStorage.setItem(PK_SENT,JSON.stringify({sig,at:Date.now()}));
+ }catch(e){}
+}
+const b64uBytes=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));
+async function pushEnable(){
+ const msg=t=>{const m=$('#nMsg');if(m)m.textContent=t};
+ if(!pushSupported()){msg(isIOS&&!isStandaloneApp()?'באייפון ההתראות עובדות רק אחרי שמתקינים את האפליקציה למסך הבית (iOS 16.4 ומעלה). מתקינים, פותחים מהסמל, ומפעילים כאן.':'הדפדפן הזה לא תומך בהתראות. אפשר להוסיף את התזכורות ליומן.');return}
+ const p=await Notification.requestPermission();
+ if(p!=='granted'){msg('ההרשאה לא ניתנה. אפשר לאשר התראות בהגדרות הטלפון, תחת האפליקציה או הדפדפן.');return}
+ msg('מחבר…');
+ try{
+  const reg=await navigator.serviceWorker.ready;
+  const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uBytes(VAPID_PUB)});
+  localStorage.setItem(PK_ON,'on');localStorage.removeItem(PK_SENT);
+  await pushSync(true);
+  notify('ההתראות פועלות','כך תיראה תזכורת. היא תגיע גם כשהאפליקציה סגורה.','test');
+  render();
+ }catch(e){msg('לא הצלחנו להפעיל התראות. בדקו את החיבור לאינטרנט ונסו שוב.')}
+}
+async function pushDisable(){
+ localStorage.removeItem(PK_ON);localStorage.removeItem(PK_SENT);
+ try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub){fetch(PUSH_API+'unsub',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})}).catch(()=>{});await sub.unsubscribe()}await caches.delete(PUSH_CACHE)}catch(e){}
+}
 // ---------- install to home screen ----------
 const IK='dietsport.inst';
 let instEvt=null;
@@ -542,12 +599,16 @@ function remSection(){
  <div class="times">${MEALS.map((m,i)=>`<div><label for="rt${i}">${m.n}</label><input id="rt${i}" type="time" data-remt="${i}" value="${esc(mealTime(i))}"></div>`).join('')}</div>
  <label class="sw" style="margin-top:14px"><input type="checkbox" data-rem="water" ${r.water?'checked':''}> תזכורות לשתייה</label>
  <div class="times"><div><label for="rwf">מהשעה</label><input id="rwf" type="time" data-remw="wFrom" value="${esc(r.wFrom)}"></div><div><label for="rwt">עד השעה</label><input id="rwt" type="time" data-remw="wTo" value="${esc(r.wTo)}"></div><div><label for="rwe">כל כמה זמן</label><select id="rwe" data-remw="wEvery">${[[1,'כל שעה'],[1.5,'כל שעה וחצי'],[2,'כל שעתיים'],[3,'כל 3 שעות']].map(([v,l])=>`<option value="${v}" ${+r.wEvery===v?'selected':''}>${l}</option>`).join('')}</select></div></div>
+ <label class="sw" style="margin-top:14px"><input type="checkbox" data-rem="wo" ${r.wo?'checked':''}> תזכורת לאימון של היום</label>
+ <div class="times"><div><label for="rwo">בשעה</label><input id="rwo" type="time" data-remw="woT" value="${esc(r.woT)}"></div></div>
+ <label class="sw" style="margin-top:14px"><input type="checkbox" data-rem="gap" ${r.gap?'checked':''}> התראה כשעוברות שלוש שעות בלי ארוחה</label>
  ${STANDALONE?`<h3 style="margin-top:18px">איך מקבלים את התזכורות</h3>
- <p><b>ביומן של הטלפון (מומלץ).</b> התזכורות נכנסות ליומן כאירועים יומיים עם התראה, ועובדות גם כשהאפליקציה סגורה.</p>
- <button class="btn pri" data-act="ics">הוספת התזכורות ליומן</button>
- <p class="small">באייפון הקובץ נפתח ישירות ביומן. באנדרואיד: שומרים את הקובץ, ואז ביומן Google במחשב בוחרים הגדרות ואז ייבוא. אם משנים שעות, מוסיפים שוב, והאירועים מתעדכנים.</p>
- <p style="margin-top:14px"><b>התראות מהאפליקציה.</b> מופיעות רק כשהאפליקציה פתוחה או פתוחה ברקע. ההתראה מדלגת על ארוחה שכבר סומנה ועל מים כששתית מספיק.</p>
- <button class="btn" data-act="notif">${typeof Notification!=='undefined'&&Notification.permission==='granted'?'ההתראות פעילות · בדיקה':'הפעלת התראות'}</button><p class="small" id="nMsg"></p>`
+ <p><b>התראות למסך הטלפון (מומלץ).</b> כמו הודעה בוואטסאפ: מגיעות גם כשהאפליקציה סגורה, לפי השעות המעודכנות של היום. ההתראה מדלגת על ארוחה שכבר סומנה, על מים כששתית מספיק ועל אימון שבוצע.</p>
+ ${pushOn()?'<div class="acts"><button class="btn pri" data-act="ntest">ההתראות פעילות · בדיקה</button><button class="btn" data-act="noff">כיבוי</button></div>':'<button class="btn pri" data-act="notif">הפעלת התראות</button>'}<p class="small" id="nMsg">${isIOS&&!isStandaloneApp()?'באייפון: קודם מתקינים את האפליקציה למסך הבית ופותחים אותה מהסמל.':''}</p>
+ <p class="small">לשרת נשלחים רק כתובת אנונימית לקבלת התראות ורשימת שעות. תוכן ההתראות נשאר בטלפון.</p>
+ <p style="margin-top:14px"><b>ביומן של הטלפון.</b> אפשרות נוספת: אירועים יומיים בשעות הקבועות, בלי ההתאמה היומית.</p>
+ <button class="btn" data-act="ics">הוספת התזכורות ליומן</button>
+ <p class="small">באייפון הקובץ נפתח ישירות ביומן. באנדרואיד: שומרים את הקובץ, ואז ביומן Google במחשב בוחרים הגדרות ואז ייבוא.</p>`
  :'<p class="small">כאן מוצגת תזכורת בראש המסך היומי. התראות לטלפון והוספה ליומן זמינות בגרסת האתר: '+SITE_A+'</p>'}
  </div></section>`;
 }
@@ -570,7 +631,7 @@ async function notify(title,body,tag){
  try{new Notification(title,{body,tag,icon:'icon-192.png',dir:'rtl'})}catch(e){}
 }
 function remTick(){
- if(!STANDALONE||demo||!S.profile||typeof Notification==='undefined'||Notification.permission!=='granted')return;
+ if(!STANDALONE||demo||!S.profile||typeof Notification==='undefined'||Notification.permission!=='granted'||pushOn())return;
  const r=rem(),nm=nowMin(),td=today(),D=S.days[td]||{items:[],water:0},dm=dayMeals(td);
  let fired={};try{fired=JSON.parse(localStorage.getItem(FK)||'{}')}catch(e){}
  if(fired.d!==td)fired={d:td,k:[]};
@@ -1115,7 +1176,9 @@ document.addEventListener('click',e=>{
  case 'dprev':V.date=addD(d,-1);render();break;
  case 'dnext':V.date=addD(d,1);render();break;
  case 'ics':downloadFile('diet-reminders.ics',buildIcs(),'text/calendar;charset=utf-8');break;
- case 'notif':if(typeof Notification==='undefined'){$('#nMsg').textContent='הדפדפן הזה לא תומך בהתראות. אפשר להשתמש בתזכורות ביומן.';break}Notification.requestPermission().then(p=>{if(p==='granted'){notify('ההתראות פועלות','כך תיראה תזכורת לארוחה או לשתייה.','test');render()}else{const m=$('#nMsg');if(m)m.textContent='ההרשאה לא ניתנה. באייפון ההתראות עובדות רק אחרי שמוסיפים את האפליקציה למסך הבית.'}});break;
+ case 'notif':pushEnable();break;
+ case 'ntest':notify('בדיקה','ההתראות פועלות. התזכורת הבאה תגיע בזמן, גם כשהאפליקציה סגורה.','test');pushSync(true);break;
+ case 'noff':pushDisable().then(render);break;
  case 'rstart':runStart();break;
  case 'rpause':R.paused=true;try{R.lock&&R.lock.release()}catch(e){}render();break;
  case 'rresume':R.paused=false;wake();render();break;
@@ -1185,7 +1248,7 @@ document.addEventListener('click',e=>{
   // wipe the saved data and everything held in memory from the old profile (questionnaire answers, chat, route)
   if(R.on){if(R.watch!=null)navigator.geolocation.clearWatch(R.watch);clearInterval(R.timer);try{R.lock&&R.lock.release()}catch(e){}R.on=false;R.paused=false}
   R.pending=null;R.pts=[];R.dist=0;R.sec=0;R.k3=null;
-  if(!demo){try{[LS,FK,ROK].forEach(k=>localStorage.removeItem(k))}catch(e){}}
+  if(!demo){try{[LS,FK,ROK].forEach(k=>localStorage.removeItem(k))}catch(e){}pushDisable()}
   demo=false;S={profile:null,days:{}};Q.i=0;Q.a={};QC.length=0;for(const k in QU)delete QU[k];
   R.plan=null;R.routes=null;R.rsel=0;R.rmsg='';R.show=null;
   closeSheet();V.quiz=false;V.tab='today';V.date=today();render();scrollTo(0,0);break}
@@ -1211,7 +1274,8 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(!(document.activeEle
 render();
 let curDay=today(); // an app left open past midnight moves on to the new day
 function dayRoll(){const t=today();if(t===curDay)return;const old=curDay;curDay=t;if(V.date===old)V.date=t;if(weekStart(V.wk)===weekStart(old))V.wk=t;if(V.mo===old.slice(0,7))V.mo=t.slice(0,7);const busy=$('#sheet').classList.contains('open')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));if(!busy&&S.profile&&!V.quiz&&!R.on)render()}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')dayRoll()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){dayRoll();pushSync(false)}});
+setTimeout(()=>pushSync(false),2000);setInterval(()=>pushSync(false),3*3600e3);
 setInterval(dayRoll,60000);
 {const q=new URLSearchParams(location.search);if(q.has('quick')||q.has('text')||q.has('title')){const t=[q.get('title'),q.get('text')].filter(Boolean).join(' ').slice(0,500);history.replaceState(null,'',location.pathname);if(S.profile&&AI_PARSE)quickSheet(t)}}
 if('serviceWorker' in navigator&&/^https:|^http:\/\/localhost/.test(location.href))navigator.serviceWorker.register('sw.js').catch(()=>{});

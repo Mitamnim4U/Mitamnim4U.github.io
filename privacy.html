@@ -33,6 +33,7 @@ hr{border:0;border-top:1px solid light-dark(#dfe7e2,#25312b);margin:36px 0}
 <ul>
 <li><b>הערכת קלוריות מתמונה (Google Gemini):</b> רק כשאתם מצלמים ארוחה. התמונה מוקטנת ועוברת דרך שרת ביניים שלנו ב-Cloudflare, שמעביר אותה ל-Google ומחזיר את התוצאה. השרת לא שומר את התמונה. כדי לאכוף מגבלה יומית הוא שומר מונה צילומים לפי קוד מוצפן של כתובת הרשת, ולא את הכתובת עצמה. המונה נמחק אחרי יומיים. השירות משתמש במסלול החינמי של Gemini, ולכן Google רשאית להשתמש בתמונות לשיפור המוצרים שלה.</li>
 <li><b>עדכון מהיר (טקסט חופשי):</b> הודעה שאתם כותבים בצ'אט העדכון המהיר נשלחת באותה דרך, דרך שרת הביניים ל-Google Gemini, כדי להפוך אותה לרישומים. הודעות פשוטות כמו "שתיתי 2 כוסות" או "שקלתי 88" מפוענחות במכשיר ולא נשלחות. השרת לא שומר את ההודעות.</li>
+<li><b>התראות למסך הטלפון (אם הפעלתם):</b> נשמרות אצלנו ב-Cloudflare רק כתובת אנונימית לקבלת התראות, שהדפדפן או הטלפון יוצרים, ורשימת השעות של התזכורות ליום וחצי הקרובים. התוכן של התזכורות נשאר בטלפון. הכתובת נמחקת כשמכבים את ההתראות, כשמוחקים את הנתונים, או אחרי שלושה ימים בלי פתיחה של האפליקציה. ההתראה עצמה עוברת דרך שירות ההתראות של Google, Apple או Microsoft, לפי הטלפון.</li>
 <li><b>בניית מסלול ריצה וחיפוש מתקנים:</b> המיקום הנוכחי נשלח לשירותי OpenStreetMap (Overpass, ובמקרה הצורך שירות הניווט Valhalla), ונקודות המסלול נשלחות ל-Open-Meteo לבדיקת גובה. המידע נשלח בלי שם ובלי מזהה.</li>
 <li><b>מפה:</b> אריחי המפה נטענים מ-OpenStreetMap לפי האזור שמוצג.</li>
 <li><b>גופנים וספריות:</b> הגופנים נטענים מ-Google Fonts, והשירות הזה רואה כתובת IP, כמו בכל אתר. ספריית המפה נטענת מהאתר שלנו.</li>
@@ -62,6 +63,7 @@ hr{border:0;border-top:1px solid light-dark(#dfe7e2,#25312b);margin:36px 0}
 <ul>
 <li>meal photos go to Google Gemini through our Cloudflare relay, which does not store photos, keeps only a hashed per-address daily counter for two days, and uses the Gemini free tier, under which Google may use content to improve its products;</li>
 <li>quick-update chat messages go the same way, to turn them into log entries (simple water and weight messages are understood on the device and are not sent);</li>
+<li>if you turn on phone notifications, our Cloudflare server keeps an anonymous push address and the reminder times for the next day and a half (the reminder text stays on the phone); it is deleted when you turn notifications off, delete your data, or after three days without opening the app;</li>
 <li>your current location goes to OpenStreetMap services (Overpass, Valhalla) when you build a running route or search nearby, and route points go to Open-Meteo for elevation, with no name or identifier;</li>
 <li>map tiles load from OpenStreetMap and fonts from Google Fonts; the map library is served from this site.</li>
 </ul>
