@@ -173,7 +173,7 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 .eff{margin:12px 0;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--sky) 12%,transparent)}
 .day h3{margin-top:14px}
 .inst{background:color-mix(in srgb,var(--herb) 12%,transparent);border-color:color-mix(in srgb,var(--herb) 45%,transparent)}.inst .acts{margin-top:8px}
-.qbtn{width:100%;justify-content:center;margin:0 0 12px;padding:14px;font-weight:600}.qlog{display:flex;flex-direction:column;gap:8px;max-height:48vh;overflow:auto;margin:10px 0}.qb{padding:8px 12px;border-radius:14px;max-width:88%;line-height:1.5;overflow-wrap:anywhere}.qb.me{align-self:flex-start;background:var(--herb);color:#fff;border-end-start-radius:4px}.qb.bot{align-self:flex-end;background:color-mix(in srgb,currentColor 8%,transparent);border-end-end-radius:4px}.qin{display:flex;gap:8px;align-items:flex-end}.qin textarea{flex:1;min-height:48px;resize:none}.lnk{background:none;border:0;padding:4px 0 0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;font-size:.9em}
+.tbtn{background:none;border:0;padding:0 2px;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.qbtn{width:100%;justify-content:center;margin:0 0 12px;padding:14px;font-weight:600}.qlog{display:flex;flex-direction:column;gap:8px;max-height:48vh;overflow:auto;margin:10px 0}.qb{padding:8px 12px;border-radius:14px;max-width:88%;line-height:1.5;overflow-wrap:anywhere}.qb.me{align-self:flex-start;background:var(--herb);color:#fff;border-end-start-radius:4px}.qb.bot{align-self:flex-end;background:color-mix(in srgb,currentColor 8%,transparent);border-end-end-radius:4px}.qin{display:flex;gap:8px;align-items:flex-end}.qin textarea{flex:1;min-height:48px;resize:none}.lnk{background:none;border:0;padding:4px 0 0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;font-size:.9em}
 .how ol{padding-inline-start:22px;margin:6px 0 14px}.how li{margin:4px 0}.how h3{margin:14px 0 4px}
 .remn{background:color-mix(in srgb,var(--sky) 14%,transparent);border-color:color-mix(in srgb,var(--sky) 45%,transparent)}
 .sw{display:flex;gap:10px;align-items:center;font-size:16px;color:var(--ink);min-height:44px}
@@ -238,7 +238,7 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
 const STANDALONE=true;
-const APP_VER='12', APP_DATE='5.12.2026'; // bump together with CACHE in sw.js on every release
+const APP_VER='13', APP_DATE='5.12.2026'; // bump together with CACHE in sw.js on every release
 const SITE='https://mitamnim4u.github.io/'; // public address of the website version
 const SITE_A=`<a href="${SITE}">${SITE.slice(8,-1)}</a>`;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -247,7 +247,9 @@ const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const pd=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
 const addD=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ymd(d)};
 const diffD=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
-const today=()=>ymd(new Date());
+const DAY_CUT=4; // the app's day ends at 04:00, not at midnight
+const today=()=>ymd(new Date(Date.now()-DAY_CUT*3600e3));
+const nowMin=()=>{const n=new Date();return n.getHours()*60+n.getMinutes()+(n.getHours()<DAY_CUT?1440:0)}; // minutes since midnight of today()
 const clone=v=>JSON.parse(JSON.stringify(v));
 const r1=n=>Math.round(n*10)/10;
 const DOW=['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'];
@@ -447,6 +449,26 @@ function gemErr(e){
 const DEF_REM={meals:true,water:true,times:MEALS.map(m=>m.t),wFrom:'08:00',wTo:'21:00',wEvery:2};
 const rem=()=>({...DEF_REM,...(S.profile&&S.profile.rem||{})});
 const mealTime=i=>rem().times[i]||MEALS[i].t;
+// ---------- flexible daily meal times ----------
+// The day's schedule follows what actually happened: once a meal is eaten, the meals after it move by the same amount,
+// keeping the gaps of the planned schedule. Minutes are counted from midnight of the day, so 25:00 means 01:00 that night.
+const toDayMin=(d,ts)=>Math.round((ts-pd(d).getTime())/60000);
+function mealActual(d,i){
+ const D=S.days[d];if(!D)return null;
+ const set=D.mt&&D.mt[i];if(set){const m=toMin(set);return m<DAY_CUT*60?m+1440:m}
+ let best=null;for(const x of D.items||[])if(x.meal===i&&x.t){const m=toDayMin(d,x.t);if(m>=0&&m<1440+DAY_CUT*60&&(best==null||m<best))best=m}
+ return best;
+}
+function dayMeals(d){
+ const cfg=MEALS.map((_,i)=>toMin(mealTime(i))),out=[];let anchor=null;
+ for(let i=0;i<MEALS.length;i++){
+  const a=mealActual(d,i);
+  if(a!=null){anchor={i,m:a};out.push({m:a,actual:true})}
+  else out.push({m:anchor?anchor.m+(cfg[i]-cfg[anchor.i]):cfg[i],actual:false,moved:!!anchor&&anchor.m!==cfg[anchor.i]});
+ }
+ return out;
+}
+const dayMealTime=(d,i)=>fromMin(dayMeals(d)[i].m);
 const toMin=t=>{const[h,m]=String(t).split(':').map(Number);return h*60+(m||0)};
 const fromMin=n=>`${pad(Math.floor(n/60)%24)}:${pad(n%60)}`;
 function waterSlots(){const r=rem(),a=toMin(r.wFrom),b=toMin(r.wTo),st=Math.max(30,Math.round(r.wEvery*60)),o=[];for(let t=a;t<=b&&o.length<24;t+=st)o.push(t);return o}
@@ -478,9 +500,9 @@ function instHow(){
 }
 function remBanner(){
  if(V.date!==today()||!S.profile)return '';
- const r=rem(),now=new Date(),nm=now.getHours()*60+now.getMinutes(),D=S.days[today()]||{items:[],water:0};
+ const r=rem(),nm=nowMin(),td=today(),D=S.days[td]||{items:[],water:0},dm=dayMeals(td);
  const out=[];
- if(r.meals){const i=MEALS.findIndex((m,i)=>toMin(mealTime(i))>=nm-20&&!D.items.some(x=>x.meal===i));if(i>=0){const late=toMin(mealTime(i))<nm;out.push(`<b>${late?'הגיע הזמן':'הארוחה הבאה'}:</b> ${MEALS[i].n} ב-${mealTime(i)}`)}}
+ if(r.meals){const i=MEALS.findIndex((m,i)=>dm[i].m>=nm-20&&!D.items.some(x=>x.meal===i));if(i>=0){const late=dm[i].m<nm;out.push(`<b>${late?'הגיע הזמן':'הארוחה הבאה'}:</b> ${MEALS[i].n} ב-${fromMin(dm[i].m)}`)}}
  if(r.water){const ex=waterExpected(nm),w=D.water||0;if(ex-w>=2)out.push(`<b>מים:</b> לפי השעה כדאי להגיע ל-${ex} כוסות, ושתית ${w}.`)}
  return out.length?`<div class="note remn">${out.join('<br>')}</div>`:'';
 }
@@ -488,6 +510,7 @@ function remSection(){
  const r=rem();
  return `<section id="rem"><h2>תזכורות</h2><div class="card">
  <label class="sw"><input type="checkbox" data-rem="meals" ${r.meals?'checked':''}> תזכורות לארוחות</label>
+ <p class="small" style="margin:6px 0">אלה השעות הרגילות. בכל יום השעות מתעדכנות לפי מה שקרה בפועל: אם אכלתם ארוחת בוקר מאוחר, שאר הארוחות זזות באותו מרווח. היום באפליקציה נגמר ב-04:00, כך שארוחה אחרי חצות נספרת עדיין לאותו יום.</p>
  <div class="times">${MEALS.map((m,i)=>`<div><label for="rt${i}">${m.n}</label><input id="rt${i}" type="time" data-remt="${i}" value="${esc(mealTime(i))}"></div>`).join('')}</div>
  <label class="sw" style="margin-top:14px"><input type="checkbox" data-rem="water" ${r.water?'checked':''}> תזכורות לשתייה</label>
  <div class="times"><div><label for="rwf">מהשעה</label><input id="rwf" type="time" data-remw="wFrom" value="${esc(r.wFrom)}"></div><div><label for="rwt">עד השעה</label><input id="rwt" type="time" data-remw="wTo" value="${esc(r.wTo)}"></div><div><label for="rwe">כל כמה זמן</label><select id="rwe" data-remw="wEvery">${[[1,'כל שעה'],[1.5,'כל שעה וחצי'],[2,'כל שעתיים'],[3,'כל 3 שעות']].map(([v,l])=>`<option value="${v}" ${+r.wEvery===v?'selected':''}>${l}</option>`).join('')}</select></div></div>
@@ -520,11 +543,11 @@ async function notify(title,body,tag){
 }
 function remTick(){
  if(!STANDALONE||demo||!S.profile||typeof Notification==='undefined'||Notification.permission!=='granted')return;
- const r=rem(),now=new Date(),nm=now.getHours()*60+now.getMinutes(),td=today(),D=S.days[td]||{items:[],water:0};
+ const r=rem(),nm=nowMin(),td=today(),D=S.days[td]||{items:[],water:0},dm=dayMeals(td);
  let fired={};try{fired=JSON.parse(localStorage.getItem(FK)||'{}')}catch(e){}
  if(fired.d!==td)fired={d:td,k:[]};
  const due=(t,k)=>t<=nm&&t>nm-15&&!fired.k.includes(k);
- if(r.meals)MEALS.forEach((m,i)=>{const t=toMin(mealTime(i)),k='m'+i;if(due(t,k)){fired.k.push(k);if(!D.items.some(x=>x.meal===i))notify(`הגיע הזמן: ${m.n}`,PLANS[S.profile.g].meals[i].ex,k)}});
+ if(r.meals)MEALS.forEach((m,i)=>{const t=dm[i].m,k='m'+i;if(due(t,k)){fired.k.push(k);if(!D.items.some(x=>x.meal===i))notify(`הגיע הזמן: ${m.n}`,PLANS[S.profile.g].meals[i].ex,k)}});
  if(r.water)waterSlots().forEach(t=>{const k='w'+t;if(due(t,k)){fired.k.push(k);const ex=waterExpected(nm);if((D.water||0)<ex)notify('כוס מים',`כדאי להגיע ל-${ex} כוסות עד עכשיו. שתית ${D.water||0}.`,k)}});
  try{localStorage.setItem(FK,JSON.stringify(fired))}catch(e){}
 }
@@ -703,9 +726,10 @@ function topToday(){
 function itemLi(i){return `<li><span>${esc(i.name)} ${i.src==='photo'?'<span class="small">· מתמונה</span>':''}</span><span class="inl"><span class="kc">${+i.kcal||0}</span><button class="x" data-act="del" data-id="${esc(i.id)}" aria-label="מחק">×</button></span></li>`}
 function viewToday(){
  const d=V.date,P=PLANS[S.profile.g],D=S.days[d]||{items:[],water:0,wo:{}};
+ const dm=dayMeals(d);
  const meals=P.meals.map((m,mi)=>{
-  const its=D.items.filter(i=>i.meal===mi),plan=its.some(i=>i.src==='plan');
-  return `<div class="card meal ${its.length?'ok':''}"><div class="mh"><h3>${MEALS[mi].n} <span class="t">${mealTime(mi)}</span></h3><span class="kc">${its.length?its.reduce((s,i)=>s+(+i.kcal||0),0):mk(m.p)} קק״ל</span></div>
+  const its=D.items.filter(i=>i.meal===mi),plan=its.some(i=>i.src==='plan'),tm=dm[mi];
+  return `<div class="card meal ${its.length?'ok':''}"><div class="mh"><h3>${MEALS[mi].n} <button class="t tbtn" data-act="mtime" data-m="${mi}" aria-label="שעת ${MEALS[mi].n}: ${fromMin(tm.m)}. לחצו לשינוי">${tm.actual?'נאכלה ב-':''}${fromMin(tm.m)}${tm.moved?' <span class="small">(עודכן)</span>':''}</button></h3><span class="kc">${its.length?its.reduce((s,i)=>s+(+i.kcal||0),0):mk(m.p)} קק״ל</span></div>
   <div class="chips">${Object.entries(m.p).map(([k,v])=>`<span class="chip"><i style="background:${TY[k].c}"></i>${v>1?v+' ':''}${TY[k].n}</span>`).join('')}</div>
   <div class="ex">לדוגמה: ${esc(m.ex)}</div>
   ${its.length?`<ul class="items">${its.map(itemLi).join('')}</ul>`:''}
@@ -944,7 +968,7 @@ function qLocal(t){
  if((m=s.match(/^(?:שקלתי|משקל|שוקל|שוקלת)\s*:?\s*(\d{2,3}(?:\.\d{1,2})?)\s*(?:ק"ג|ק״ג|קג|קילו)?$/)))return {food:[],water:0,weight:+m[1]};
  return null;
 }
-function nearestMeal(){const now=new Date(),nm=now.getHours()*60+now.getMinutes();let best=0,bd=1e9;MEALS.forEach((x,i)=>{const [h,mm]=mealTime(i).split(':').map(Number),df=Math.abs(h*60+mm-nm);if(df<bd){bd=df;best=i}});return best}
+function nearestMeal(){const nm=nowMin(),dm=dayMeals(today()),D=S.days[today()];let best=0,bd=1e9;dm.forEach((x,i)=>{const df=Math.abs(x.m-nm)+(D&&D.items.some(y=>y.meal===i)?90:0);if(df<bd){bd=df;best=i}});return best}
 function qApply(v){
  const d=today(),D=day(d,true),undo={d,ids:[],water:0,weight:D.weight,wo:JSON.parse(JSON.stringify(D.wo||{}))},lines=[];
  (Array.isArray(v.food)?v.food:[]).slice(0,15).forEach(f=>{
@@ -1106,6 +1130,9 @@ document.addEventListener('click',e=>{
  case 'retry':runEstimate();break;
  case 'tomanual':closeSheet();addSheet();break;
  case 'erm':est.items.splice(+b.dataset.i,1);photoSheet('ok');break;
+ case 'mtime':{const i=mi,tm=dayMeals(d)[i];sheet(`<div class="bar"><h2>${MEALS[i].n}: מתי אכלתם?</h2><button class="ib" data-act="close" aria-label="סגירה">×</button></div><p class="small">השעות של שאר הארוחות היום יזוזו בהתאם, לפי המרווחים בתוכנית.</p><input id="mtIn" type="time" value="${fromMin(tm.m)}"><div class="acts" style="margin-top:12px"><button class="btn pri" data-act="mtsave" data-m="${i}">שמירה</button>${S.days[d]?.mt?.[i]?`<button class="btn" data-act="mtclear" data-m="${i}">לפי שעת הרישום</button>`:''}</div>`);break}
+ case 'mtsave':{const v=$('#mtIn').value;if(!/^\d{2}:\d{2}$/.test(v))break;const D=day(d,true);D.mt={...(D.mt||{}),[mi]:v};persist(d);closeSheet();render();break}
+ case 'mtclear':{const D=day(d,true);if(D.mt){delete D.mt[mi];persist(d)}closeSheet();render();break}
  case 'quick':quickSheet('');break;
  case 'qsend':qSend();break;
  case 'qundo':qUndo(+b.dataset.i);break;
