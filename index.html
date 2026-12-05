@@ -249,7 +249,7 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
 const STANDALONE=true;
-const APP_VER='16', APP_DATE='5.12.2026'; // bump together with CACHE in sw.js on every release
+const APP_VER='17', APP_DATE='5.12.2026'; // bump together with CACHE in sw.js on every release
 const SITE='https://mitamnim4u.github.io/'; // public address of the website version
 const SITE_A=`<a href="${SITE}">${SITE.slice(8,-1)}</a>`;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -483,6 +483,35 @@ const validLay=L=>!!L&&L.g===S.profile.g&&Array.isArray(L.o)&&L.o.length===MEALS
 function lay(d){const D=S.days[d];if(D&&validLay(D.lay))return D.lay;if(validLay(S.profile.lay))return S.profile.lay;return defLay()}
 function layEdit(d){const D=day(d,true);if(!validLay(D.lay))D.lay=clone(lay(d));return D.lay}
 function eatenP(d,id){const o={};for(const x of (S.days[d]?.items||[]))if(x.meal===id)for(const k in (x.p||{}))o[k]=(o[k]||0)+(+x.p[k]||0);return o}
+// Food logged by text, photo or by hand counts toward the meal's portions, so "ate as planned" afterwards adds only what is left.
+const PORDER=['protein','carb','dairy','fat','fruit','veg'];
+function cleanP(p){const o={};if(p&&typeof p==='object')for(const k in TY){const v=Math.round((+p[k]||0)*2)/2;if(v>0)o[k]=Math.min(6,v)}return o}
+function fillP(d,meal,kcal,count){
+ const want=lay(d).p[meal]||{},ep={};
+ for(const x of (S.days[d]?.items||[]))if(x.meal===meal&&(!count||count(x)))for(const k in (x.p||{}))ep[k]=(ep[k]||0)+(+x.p[k]||0);
+ const o={};let left=+kcal||0;
+ for(const k of PORDER){if(k==='veg')continue;let r=(want[k]||0)-(ep[k]||0);while(r>0&&left>=PK[k]*.6){const u=r>=1?1:.5;o[k]=(o[k]||0)+u;r-=u;left-=PK[k]*u}}
+ if(!Object.keys(o).length&&left>=40){const k=left>=150?'protein':'carb';o[k]=Math.max(.5,Math.round(left/PK[k]*2)/2)}
+ return o}
+const VEG_RE=/סלט|ירק|מלפפון|עגבני|גזר|פלפל|חסה|ברוקולי|כרובית|קישוא|חציל|פטריות/;
+const guessP=(d,meal,name,kcal,count)=>VEG_RE.test(name||'')&&(+kcal||0)<=120?{veg:1}:fillP(d,meal,kcal,count);
+function portionsFor(d,meal,it){
+ const c=cleanP(it.p);if(c.protein&&(+it.kcal||0)<c.protein*130&&(+it.kcal||0)>0){c.dairy=(c.dairy||0)+c.protein;delete c.protein} // eggs and cheese are dairy portions
+ if(Object.keys(c).length)return c;
+ if(it.type==='veg')return {veg:1};
+ if(PK[it.type])return {[it.type]:Math.max(.5,Math.round((+it.kcal||0)/PK[it.type]*2)/2)};
+ return meal==null?{}:guessP(d,meal,it.name,it.kcal)}
+function pfix(){ // one time: count portions of earlier text/photo/hand entries, and trim "as planned" ticks that counted those meals twice
+ if(!S.profile||S.pfix)return;const from=addD(today(),-14);
+ for(const d of Object.keys(S.days)){if(d<from)continue;const D=S.days[d];if(!Array.isArray(D.items))continue;
+  const its=[...D.items].sort((a,b)=>(a.t||0)-(b.t||0));
+  for(const x of its)if(x.meal!=null&&x.src!=='plan'&&!Object.keys(cleanP(x.p)).length)x.p=guessP(d,x.meal,x.name,x.kcal,y=>y!==x&&(y.t||0)<(x.t||0));
+  for(const x of its){if(x.src!=='plan'||x.meal==null||!x.t)continue;
+   const before=D.items.filter(y=>y!==x&&y.meal===x.meal&&y.t&&y.t<x.t);if(!before.length)continue;
+   const want=lay(d).p[x.meal]||{},ep={};before.forEach(y=>{for(const k in (y.p||{}))ep[k]=(ep[k]||0)+(+y.p[k]||0)});
+   const left={};for(const k in want){const r=(want[k]||0)-(ep[k]||0);if(r>0)left[k]=r}
+   if(!Object.keys(left).length)D.items.splice(D.items.indexOf(x),1);else{x.p=left;x.kcal=mk(left);x.name='שאר הארוחה לפי התפריט'}}}
+ S.pfix=1;saveLocal()}
 function moveBrick(d,from,to,ty){
  if(from===to||!TY[ty])return;
  const L=lay(d),fp=L.p[from],free=(fp[ty]||0)-(eatenP(d,from)[ty]||0);
@@ -1101,7 +1130,7 @@ function qApply(v){
  (Array.isArray(v.food)?v.food:[]).slice(0,15).forEach(f=>{
   const kcal=Math.max(0,Math.min(3000,Math.round(+f.kcal||0))),type=PK[f.type]?f.type:'mixed';
   const meal=Number.isInteger(f.meal)&&f.meal>=0&&f.meal<MEALS.length?f.meal:nearestMeal();
-  const p=PK[type]&&type!=='veg'?{[type]:Math.round(kcal/PK[type]*2)/2}:{};
+  const p=portionsFor(d,meal,{p:f.p,type,kcal,name:f.name});
   const it={id:uidN(),t:Date.now(),meal,name:String(f.name||'פריט').replace(/[<>`]/g,'').slice(0,60),kcal,p,src:'chat'};
   D.items.push(it);undo.ids.push(it.id);lines.push(`${esc(it.name)}: ${kcal} קק״ל <span class="small">(${MEALS[meal].n})</span>`);
  });
@@ -1184,7 +1213,7 @@ async function runEstimate(){
   let v=await geminiEstimate(photoBlob);
   if(typeof v==='string'){const mm=v.match(/\{[\s\S]*\}/);v=mm?JSON.parse(mm[0]):null}
   if(!v||!Array.isArray(v.items))throw {message:'לא התקבלה הערכה שאפשר לקרוא.'};
-  v.items=v.items.slice(0,15).map(i=>({name:String(i.name||'פריט').slice(0,60),kcal:Math.max(0,Math.round(+i.kcal||0)),type:PK[i.type]?i.type:'mixed'}));
+  v.items=v.items.slice(0,15).map(i=>({name:String(i.name||'פריט').slice(0,60),kcal:Math.max(0,Math.round(+i.kcal||0)),type:PK[i.type]?i.type:'mixed',p:cleanP(i.p)}));
   if(!v.items.length){photoSheet('err',v.note?String(v.note):'לא זוהה מזון בתמונה.');return}
   est=v;photoSheet('ok');
  }catch(e){
@@ -1275,7 +1304,7 @@ document.addEventListener('click',e=>{
  case 'add':addCtx={m:mi,ty:'carb'};addSheet();break;
  case 'aty':addCtx.ty=b.dataset.ty;addSheet();break;
  case 'asub':{const ty=addCtx.ty;addItem(d,{meal:addCtx.m,name:SUBS[ty][+b.dataset.i],kcal:PK[ty],p:{[ty]:1},src:'manual'});closeSheet();break}
- case 'afree':{const n=$('#fN').value.trim(),k=Math.round(+$('#fK').value);if(!n||!(k>=0)){$('#fN').focus();break}addItem(d,{meal:addCtx.m,name:n.slice(0,60),kcal:k,src:'manual'});closeSheet();break}
+ case 'afree':{const n=$('#fN').value.trim(),k=Math.round(+$('#fK').value);if(!n||!(k>=0)){$('#fN').focus();break}addItem(d,{meal:addCtx.m,name:n.slice(0,60),kcal:k,p:addCtx.m==null?{}:guessP(d,addCtx.m,n,k),src:'manual'});closeSheet();break}
  case 'photo':addCtx={m:mi,ty:'carb'};if(!canPhoto()){sheet(`<div class="bar"><h2>צילום לא זמין כרגע</h2><button class="ib" data-act="close" aria-label="סגירה">×</button></div><p>אפשר להזין את הארוחה ידנית.</p><div class="acts"><button class="btn pri" data-act="tomanual">הזנה ידנית</button></div>`);break}$('#cam').value='';$('#cam').click();break;
  case 'gogem':closeSheet();V.tab='plan';render();$('#gem').scrollIntoView();break;
  case 'gsave':{const k=$('#gKey').value.trim(),m=$('#gModel').value.trim();const old={...G};if(k)G.key=k;if(m)G.model=m;const msg=$('#gMsg');if(!G.key){msg.textContent='הדביקו מפתח קודם.';break}msg.innerHTML='<span class="spin"></span> בודק חיבור…';
@@ -1308,7 +1337,7 @@ document.addEventListener('click',e=>{
  case 'quick':quickSheet('');break;
  case 'qsend':qSend();break;
  case 'qundo':qUndo(+b.dataset.i);break;
- case 'eadd':{const mv=$('#eMeal').value,meal=mv===''?null:+mv;const D=day(d,true);est.items.forEach(it=>{const p=PK[it.type]&&it.type!=='veg'?{[it.type]:Math.round(it.kcal/PK[it.type]*2)/2}:{};D.items.push({id:uidN(),t:Date.now(),meal,name:it.name,kcal:it.kcal,p,src:'photo'})});persist(d);closeSheet();render();break}
+ case 'eadd':{const mv=$('#eMeal').value,meal=mv===''?null:+mv;const D=day(d,true);est.items.forEach(it=>{const p=meal==null?{}:portionsFor(d,meal,it);D.items.push({id:uidN(),t:Date.now(),meal,name:it.name,kcal:it.kcal,p,src:'photo'})});persist(d);closeSheet();render();break}
  case 'close':closeSheet();break;
  case 'pg':V.pg=b.dataset.g;render();break;
  case 'qopt':{const s=STEPS[Q.i];Q.a[s.k]=s.k==='g'?b.dataset.v:+b.dataset.v;if(s.k==='g'&&Q.a.g==='m'&&Q.a.health)Q.a.health=Q.a.health.filter(i=>i!==3);Q.i++;renderQuizStep();break}
@@ -1351,7 +1380,7 @@ $('#imp').addEventListener('change',async e=>{const f=e.target.files&&e.target.f
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&e.target.id==='qtx'){e.preventDefault();qSend();return}if(e.key==='Enter'&&e.target.id==='qv'&&(!S.profile||V.quiz)){e.preventDefault();quizNext();return}if(e.key==='Escape'&&$('#sheet').classList.contains('open'))closeSheet()});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(!(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))&&pendingRender){pendingRender=false;render()}},0));
-render();
+pfix();render();
 let curDay=today(); // an app left open past midnight moves on to the new day
 function dayRoll(){const t=today();if(t===curDay)return;const old=curDay;curDay=t;if(V.date===old)V.date=t;if(weekStart(V.wk)===weekStart(old))V.wk=t;if(V.mo===old.slice(0,7))V.mo=t.slice(0,7);const busy=$('#sheet').classList.contains('open')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));if(!busy&&S.profile&&!V.quiz&&!R.on)render()}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){dayRoll();pushSync(false)}});
