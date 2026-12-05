@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Gemini requests always go to the network.
-const CACHE = 'dietsport-v17';
+const CACHE = 'dietsport-v18';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png', 'route.js', 'privacy.html'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

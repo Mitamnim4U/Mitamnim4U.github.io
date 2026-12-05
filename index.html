@@ -78,7 +78,7 @@ section{margin-bottom:24px}
 .dragsrc{opacity:.35}.meal.drop{outline:3px dashed var(--herb);outline-offset:2px}.meal.dropb{box-shadow:0 -5px 0 var(--herb)}.meal.dropa{box-shadow:0 5px 0 var(--herb)}
 body.dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .ltools{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.lhint{margin:0 0 8px}
-.toast{position:fixed;bottom:92px;left:50%;transform:translate(-50%,16px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;z-index:1100;max-width:90vw;text-align:center;pointer-events:none}.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast{position:fixed;bottom:92px;left:50%;transform:translate(-50%,16px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;z-index:1100;max-width:90vw;text-align:center;pointer-events:none}.toast.show{opacity:1;transform:translate(-50%,0)}.toast.act{pointer-events:auto;display:flex;align-items:center;gap:14px}.toast .tbtn{background:none;border:0;color:var(--bg);font:inherit;font-weight:700;text-decoration:underline;padding:6px 4px;min-height:36px;cursor:pointer}
 .chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:3px 10px;font-size:14px;white-space:nowrap;display:inline-flex;gap:6px;align-items:center;min-height:30px}
 .chip i{width:9px;height:9px;border-radius:50%}
 button.chip{min-height:40px;padding:6px 14px}
@@ -249,7 +249,7 @@ th{color:var(--mute);font-weight:500;font-size:14px}
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
 const STANDALONE=true;
-const APP_VER='17', APP_DATE='5.12.2026'; // bump together with CACHE in sw.js on every release
+const APP_VER='18', APP_DATE='5.12.2026'; // bump together with CACHE in sw.js on every release
 const SITE='https://mitamnim4u.github.io/'; // public address of the website version
 const SITE_A=`<a href="${SITE}">${SITE.slice(8,-1)}</a>`;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -391,7 +391,7 @@ let S={profile:null,days:{}},demo=false;
 const V={quiz:false,tab:'today',date:today(),wk:today(),mo:today().slice(0,7),pg:null};
 try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j&&j.days)S=j}catch(e){}
 let pendingRender=false;
-function saveLocal(){if(demo)return;try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){setSync('full')}if(typeof pushSoon==='function')pushSoon()}
+function saveLocal(){if(typeof undoCommit==='function')undoCommit();if(demo)return;try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){setSync('full')}if(typeof pushSoon==='function')pushSoon()}
 function persist(key){saveLocal()}
 let sync='local';
 function setSync(s){sync=s;const el=$('#sync');if(el)el.textContent=syncText()}
@@ -521,7 +521,14 @@ function moveBrick(d,from,to,ty){
  persist(d);render();toast(`${TY[ty].n} עברה ל${MEALS[to].n}.`);
 }
 function moveMeal(d,id,k){const E=layEdit(d);E.o=E.o.filter(x=>x!==id);E.o.splice(Math.max(0,Math.min(k,E.o.length)),0,id);persist(d);render()}
-function toast(t){let el=$('#toast');if(!el){el=document.createElement('div');el.id='toast';el.className='toast';el.setAttribute('role','status');document.body.appendChild(el)}el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2800)}
+function toast(t,undo){let el=$('#toast');if(!el){el=document.createElement('div');el.id='toast';el.className='toast';el.setAttribute('role','status');document.body.appendChild(el)}el.textContent=t;el.classList.toggle('act',!!undo);if(undo){const b=document.createElement('button');b.className='tbtn';b.dataset.act='undo';b.textContent='ביטול';el.appendChild(b)}el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show','act'),undo?5000:2800)}
+// Undo for the daily menu: each change to a day's meals keeps the state from before it, up to 20 steps per day.
+const UNDO={},UNDO_ACTS=new Set(['plan','del','mtsave','mtclear','beat','bmove','bundo','mto','laysave','layreset','laydef','asub','afree','eadd']);let undoPend=null;
+const undoState=d=>({day:S.days[d]?clone(S.days[d]):null,lay:S.profile?.lay?clone(S.profile.lay):null});
+function undoMark(d){if(!S.profile)return;const st=undoState(d);undoPend={d,st,str:JSON.stringify(st),at:Date.now()}}
+function undoCommit(){const u=undoPend;if(!u)return;undoPend=null;if(Date.now()-u.at>1500)return;if(JSON.stringify(undoState(u.d))===u.str)return;const L=UNDO[u.d]=UNDO[u.d]||[];L.push(u.st);if(L.length>20)L.shift();toast('התפריט עודכן',true)}
+function undoLast(){const d=V.date,L=UNDO[d];if(!L||!L.length)return;const st=L.pop();undoPend=null;if(st.day)S.days[d]=st.day;else delete S.days[d];if(st.lay)S.profile.lay=st.lay;else delete S.profile.lay;saveLocal();render();toast('השינוי האחרון בוטל')}
+
 function dayMeals(d){
  // walks the meals in the day's order: slot k keeps the k-th planned time, whichever meal sits there
  const o=lay(d).o,cfg=o.map((_,k)=>toMin(mealTime(k))),seq=[];let anchor=null;
@@ -888,7 +895,7 @@ function viewToday(){
   ${tm.warn?`<p class="small rulew">${{short:'פחות משעה וחצי מהארוחה הקודמת. לפי הכללים כדאי לחכות לפחות שעה וחצי בין ארוחות.',long:'יותר משלוש שעות מהארוחה הקודמת. לפי הכללים כדאי לא לעבור שלוש שעות בלי לאכול.',skip:'הארוחה הקודמת לא סומנה. אם דילגתם עליה, לפי הכללים לא מדלגים: אפשר לאכול אותה עכשיו או לסמן אותה.'}[tm.warn]}</p>`:''}
   ${its.length?`<ul class="items">${its.map(itemLi).join('')}</ul>`:''}
   <div class="acts"><button class="btn ${done?'pri':''}" data-act="plan" data-m="${mi}">${IC.ok}${plan&&done?'נאכל לפי התפריט':some?'אכלתי את השאר':'אכלתי לפי התפריט'}</button><button class="btn" data-act="photo" data-m="${mi}">${IC.cam}צילום</button><button class="btn" data-act="add" data-m="${mi}">${IC.plus}החלפה / אחר</button></div></div>`}).join('');
- const lt=[];if(S.days[d]?.lay)lt.push('<button class="btn" data-act="laysave">שמירה כתפריט הקבוע שלי</button>','<button class="btn" data-act="layreset">ביטול השינויים להיום</button>');if(S.profile.lay)lt.push('<button class="btn" data-act="laydef">חזרה לתפריט המקורי</button>');
+ const lt=[];if(UNDO[d]?.length)lt.push(`<button class="btn" data-act="undo">↶ ביטול השינוי האחרון</button>`);if(S.days[d]?.lay)lt.push('<button class="btn" data-act="laysave">שמירה כתפריט הקבוע שלי</button>','<button class="btn" data-act="layreset">ביטול השינויים להיום</button>');if(S.profile.lay)lt.push('<button class="btn" data-act="laydef">חזרה לתפריט המקורי</button>');
  const ltools=`<p class="small lhint">גוררים מנה לארוחה אחרת, או ארוחה שלמה בעזרת הידית. לחיצה על מנה: אכלתי, מה בדיוק, או העברה. סך המנות ביום נשאר כמו בתוכנית.</p>${lt.length?`<div class="ltools">${lt.join('')}</div>`:''}`;
  const extra=D.items.filter(i=>i.meal==null);
  return `${instBanner()}${remBanner()}${AI_PARSE?`<button class="btn qbtn" data-act="quick">${IC.plus}עדכון מהיר: מה אכלת, שתית או התאמנת?</button>`:''}<section><h2>ארוחות</h2>${ltools}${meals}<div class="card"><div class="mh"><h3>מחוץ לתפריט</h3><span class="kc">${extra.reduce((s,i)=>s+(+i.kcal||0),0)} קק״ל</span></div>${extra.length?`<ul class="items">${extra.map(itemLi).join('')}</ul>`:'<p class="small" style="margin:4px 0">נשנוש, משקה או מנה חופשית.</p>'}<div class="acts" style="margin-top:8px"><button class="btn" data-act="photo" data-m="">${IC.cam}צילום</button><button class="btn" data-act="add" data-m="">${IC.plus}הוספה ידנית</button></div>${canPhoto()?'':'<p class="small">צילום ארוחות לא זמין כרגע. אפשר להזין ידנית.</p>'}</div></section>
@@ -1256,6 +1263,7 @@ function dragStop(e){
  dragEnd=Date.now();dr.g.remove();dr.src.classList.remove('dragsrc');document.body.classList.remove('dragging');
  const t=e.type==='pointercancel'?null:document.elementFromPoint(e.clientX,e.clientY)?.closest('.meal');clearDrop();
  if(!t)return;const to=+t.dataset.meal,from=+dr.h.dataset.m,d=V.date;
+ undoMark(d);
  if(dr.kind==='brick')moveBrick(d,from,to,dr.h.dataset.ty);
  else if(to!==from){const o=lay(d).o.filter(x=>x!==from),r=t.getBoundingClientRect();let k=o.indexOf(to);if(e.clientY>=r.top+r.height/2)k++;moveMeal(d,from,k)}
 }
@@ -1266,7 +1274,9 @@ document.addEventListener('click',e=>{
  if(b.dataset.tab){V.tab=b.dataset.tab;V.pg=null;render();scrollTo(0,0);return}
  const a=b.dataset.act,d=V.date;
  const mi=b.dataset.m===''||b.dataset.m==null?null:+b.dataset.m;
+ undoPend=null;if(UNDO_ACTS.has(a))undoMark(d);
  switch(a){
+ case 'undo':undoLast();break;
  case 'dprev':V.date=addD(d,-1);render();break;
  case 'dnext':V.date=addD(d,1);render();break;
  case 'ics':downloadFile('diet-reminders.ics',buildIcs(),'text/calendar;charset=utf-8');break;
